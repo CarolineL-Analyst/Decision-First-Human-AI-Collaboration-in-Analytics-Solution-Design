@@ -1,0 +1,84 @@
+{
+  "version": "1.0",
+  "frozen": "2026-12-27",
+  "sources": {
+    "ytd": {
+      "file": "data/ytd.csv",
+      "title": "Same-period incidents by year and type",
+      "description": "Incidents, arrests and domestic-related incidents by crime type for Jan 1–Oct 21 of 2024, 2025 and 2026; type ALL is the total. Aggregated from the City of Chicago Data Portal export.",
+      "sha256": "cb92ac5f7ad65938d9dd1ab0048990886d04fbbb599d81b7a56ab803862067e4"
+    },
+    "monthly": {
+      "file": "data/monthly.csv",
+      "title": "Monthly incidents by type",
+      "description": "Incidents and arrests per month by type, January 2024 to October 2026 (October to the 21st only); type ALL is the total. Aggregated from the Data Portal export.",
+      "sha256": "bcb3d58c615b9acada1c64c45b30e79af5266d60702e0c59a75ff268feaa4da9"
+    },
+    "heat": {
+      "file": "data/heat.csv",
+      "title": "Incidents by weekday × hour",
+      "description": "Incidents by type, weekday (0 = Monday) and hour of occurrence, Jan 1, 2024 to Oct 21, 2026. Aggregated from the Data Portal export.",
+      "sha256": "d082b2be12cac6fed5389f9fa76a210c6a8925e2bac028bc2be598fadd19a459"
+    },
+    "grid": {
+      "file": "data/grid.csv",
+      "title": "Incident density grid",
+      "description": "Incidents with coordinates counted in cells of 0.01° longitude × 0.0075° latitude (about 830 m); lon/lat are cell centers, Jan 1, 2024 to Oct 21, 2026. Aggregated from the Data Portal export.",
+      "sha256": "cd726e491ecba09ee82383f9609d4706a7fa4f928a56652e270478ace696ec7a"
+    },
+    "district": {
+      "file": "data/district.csv",
+      "title": "Same-period incidents by police district",
+      "description": "Incidents by type for each police district, Jan 1–Oct 21 of 2025 and 2026. Aggregated from the Data Portal export.",
+      "sha256": "9f1afe0217a8cbae1bae2613bb467e8b52362604d11288de52a54370235f31d0"
+    },
+    "location": {
+      "file": "data/location.csv",
+      "title": "Top 10 locations",
+      "description": "The 10 most common locations for each type, Jan 1–Oct 21, 2026, with arrests. Aggregated from the Data Portal export.",
+      "sha256": "c08933863a7d54d7111774bead46bb3e29aaeb83159022099c558c0473916f3e"
+    },
+    "housing": {
+      "file": "data/community_housing.csv",
+      "title": "Community home values and rents (background)",
+      "description": "Median home value, median monthly rent, owner-occupied share and vacancy rate for the 77 community areas, from CMAP Community Data Snapshots 2026 release (ACS 2020–2024 five-year estimates). Home value is owner-estimated; rent is for existing leases, not asking rents; not adjusted for inflation. Background only.",
+      "sha256": "081787a42f519d2b1b237e4c8f33e8359b57c9eeeffd7e73ff792df7e3040ed4"
+    },
+    "burg_comm": {
+      "file": "data/burglary_commercial_places.csv",
+      "title": "Locations of burglary at commercial premises",
+      "description": "The 12 most common locations for burglary (FBI 05) at commercial premises in Chicago, 2024–2025, with each one's share of commercial burglaries. From the raw incident export.",
+      "sha256": "01a135a38ec314def4257586d13b37f716de2e291af65f64aaae28a4a4511258"
+    },
+    "burg_class": {
+      "file": "data/burglary_class.csv",
+      "title": "Burglary by location class",
+      "description": "Burglaries (FBI 05) in Chicago, 2024–2025, by location class: residential, commercial and other. From the raw incident export.",
+      "sha256": "cee2842ed170807016e342d9971d828a93cf3823f6def855928b14c597f2b85c"
+    },
+    "trend": {
+      "file": "data/community_trend.csv",
+      "title": "Community serious violent crime per capita and three-year trend",
+      "description": "For Chicago's 77 community areas: serious violent (FBI 01A, 02, 03, 04A, 04B) and property (05, 06, 07, 09) crime per 1,000 residents per year in 2023–2025, serious violent crime in 2019–2021, change relative to the city, Poisson and overdispersion-adjusted z-values, and the average relative change of adjacent communities. Incidents from Data Portal dataset ijzp-q8t2 by year; population from CMAP Community Data Snapshots (ACS).",
+      "sha256": "d5a7790370b78977a62a2969b6cb966739babec5aff7d0029c7528ae5914e83e"
+    },
+    "rolling": {
+      "file": "data/community_rolling.csv",
+      "title": "Rolling three-year serious violent crime per capita",
+      "description": "Rolling three-year serious violent crime per 1,000 residents per year for each community and the city (GEOID 0), windows ending 2021–2025. Incidents from the Data Portal; population from CMAP (ACS).",
+      "sha256": "fe47603fa67361c31dd208c25855de48043c3a2c5fa9a4979889262c0125c800"
+    },
+    "extra": {
+      "file": "data/community_extra.csv",
+      "title": "Community simple assault & battery and burglary (background)",
+      "description": "For the 77 community areas, 2024–2025: non-domestic simple assault and battery (FBI 08A, 08B, excluding the domestic flag) per 1,000 residents per year; burglary (FBI 05) split by location into residential, commercial and other, with residential burglary per 1,000 housing units per year and the commercial share. From the raw incident export; population and housing units from CMAP 2026 (ACS 2020–2024).",
+      "sha256": "eb94e69c0ca5c7408df15e73581b71e6dbcef2d61d2031a613c0ea0832cef2d5"
+    },
+    "params": {
+      "file": "data/method_params.csv",
+      "title": "Method parameters",
+      "description": "Parameters and check results used for the three-year trends: dispersion index, z-value adjustment factor, citywide three-year change, rank correlation between two population denominators, adjacency checks and excluded incidents. Calculated by Claude in Python from the aggregated data.",
+      "sha256": "68b447d10a56ffbcfd146de601520ed9e0f93e465c81e9142074f287a982b587"
+    }
+  }
+}

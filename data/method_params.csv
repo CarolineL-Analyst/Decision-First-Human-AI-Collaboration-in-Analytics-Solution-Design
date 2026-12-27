@@ -1,0 +1,10 @@
+metric,value,note
+dispersion_index_median,2.6827136741458,Median dispersion index of yearly changes in serious violent crime across communities (1 = pure Poisson)
+dispersion_factor,1.63789916482847,Adjustment factor = sqrt(dispersion index); adjusted z = Poisson z / factor
+city_change_3yr,0.0533017932634945,Citywide serious violent crime per capita: 2023–25 vs 2019–21
+spearman_denominators,0.997371050002629,Spearman rank correlation of community rankings under ACS vs 2020 Census denominators (2025)
+max_rank_shift,5,Largest change in community rank between the two denominators (places)
+knn_mismatch_share,0.18961038961039,Share of centroid nearest-5 neighbors that are not actually adjacent
+adjacent_pairs,198,Number of adjacent community pairs
+excluded_min,211,Excluded incidents per year with community area 0 or blank (minimum)
+excluded_max,396,Same (maximum)
