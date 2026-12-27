@@ -1,0 +1,1457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chicago Crime Dashboard · Decision-first analysis</title>
+<meta name="description" content="Reported crime in Chicago's 77 community areas, organized around the decisions of home seekers, investors, business owners and police resource planners.">
+<link rel="stylesheet" href="assets/theme.css">
+<script src="lib/d3-7.9.0.min.js"></script>
+<script src="assets/dash.js"></script>
+</head>
+<body>
+<main class="cx-page">
+<style>
+  .cx { display: grid; gap: var(--cds-gap-lg); font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+  .cx-head { display: grid; gap: var(--cds-gap-sm); }
+  .cx-title { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0; text-wrap: balance; }
+  .cx-lede { margin: 0; max-width: 46rem; line-height: 1.6; color: var(--color-fg-muted); }
+  .cx-lede b, .cx .cx-num b { color: var(--color-fg); font-weight: 600; }
+  .cx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--cds-gap-sm); }
+  .cx-bar label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .cx-bar select { font: inherit; padding: var(--cds-pad-xs) var(--cds-pad-sm); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-panel); color: var(--color-fg); max-width: 100%; }
+  .cx-clear { font: inherit; font-size: var(--cds-font-size-caption); padding: var(--cds-pad-xs) var(--cds-pad-sm); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: transparent; color: var(--color-fg); cursor: pointer; }
+  .cx-clear:hover { background: var(--color-panel); }
+  .cx-tiles { display: grid; gap: var(--cds-gap-md); grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+  .cx-tile { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: grid; gap: var(--cds-gap-xs); align-content: start; }
+  .cx-tile-label { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .cx-tile-value { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; line-height: 1.15; min-height: 1.15em; }
+  .cx-tile-sub { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+  .cx-good { color: var(--color-ok); }
+  .cx-badc { color: var(--color-bad); }
+  .cx-grid { display: grid; gap: var(--cds-gap-md); grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+  .cx-card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: grid; gap: var(--cds-gap-sm); align-content: start; min-width: 0; }
+  .cx-card h2 { margin: 0; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
+  .cx-note { margin: 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.5; }
+  .cx-chart { position: relative; min-height: 14rem; }
+  .cx-chart svg { display: block; overflow: visible; }
+  .cx-tall { min-height: 20rem; }
+  .cx-tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); border-radius: var(--cds-radius); box-shadow: var(--cds-shadow-popover); padding: var(--cds-pad-xs) var(--cds-pad-sm); font-size: var(--cds-font-size-caption); white-space: nowrap; z-index: 2; font-variant-numeric: tabular-nums; }
+  .cx-tip .cx-tip-h { color: var(--cds-text-secondary); }
+  .cx-fail { display: flex; align-items: center; justify-content: center; gap: var(--cds-gap-xs); min-height: inherit; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .cx-fail::before { content: ""; width: .375rem; height: .375rem; border-radius: 50%; background: var(--color-bad); }
+  .cx-rows { display: grid; gap: 6px; }
+  .cx-row { display: grid; grid-template-columns: minmax(0, 11rem) 1fr auto; align-items: center; gap: var(--cds-gap-sm); font-size: var(--cds-font-size-caption); }
+  .cx-row-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cx-track { position: relative; height: 14px; }
+  .cx-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+  .cx-ref { position: absolute; top: -3px; bottom: -3px; width: 2px; background: var(--cds-chart-reference); }
+  .cx-row-val { font-variant-numeric: tabular-nums; text-align: right; min-width: 5.5em; }
+  .cx-legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .cx-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .cx-sw { width: 10px; height: 10px; border-radius: 2px; background: var(--cds-chart-muted); }
+  .cx-sw-a { background: currentColor; }
+  .cx-sw-ref { width: 2px; height: 12px; border-radius: 0; background: var(--cds-chart-reference); }
+  .cx-tablebox { max-height: 30rem; overflow: auto; }
+  .cx-table { width: 100%; border-collapse: collapse; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+  .cx-table th { position: sticky; top: 0; background: var(--color-panel); text-align: right; font-weight: var(--cds-font-weight-medium); border-bottom: 1px solid var(--color-border-line); padding: 0; z-index: 1; }
+  .cx-table th:first-child, .cx-table td:first-child { text-align: left; }
+  .cx-table th button { font: inherit; color: var(--color-fg-muted); background: none; border: 0; padding: var(--cds-pad-xs) var(--cds-pad-sm); cursor: pointer; width: 100%; text-align: inherit; }
+  .cx-table th[aria-sort] button { color: var(--color-fg); }
+  .cx-table td { padding: var(--cds-pad-xs) var(--cds-pad-sm); text-align: right; border-bottom: 1px solid var(--color-border-line); white-space: nowrap; }
+  .cx-table tbody tr { cursor: pointer; }
+  .cx-table tbody tr:hover td { background: var(--color-bg); }
+  .cx-table tr.cx-on td { font-weight: 600; }
+  .cx-cellbar { display: inline-block; height: 8px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+  .cx-cn { color: var(--color-fg-muted); margin-left: 6px; }
+  @media (max-width: 560px) { .cx-hide-narrow { display: none; } .cx-row { grid-template-columns: minmax(0, 7.5rem) 1fr auto; } }
+  .cx-tabs { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs); border-bottom: 1px solid var(--color-border-line); }
+  .cx-tabs button { font: inherit; font-size: var(--cds-font-size-body); padding: var(--cds-pad-sm) var(--cds-pad-md); background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; color: var(--color-fg-muted); cursor: pointer; }
+  .cx-tabs button[aria-selected="true"] { color: var(--color-fg); border-bottom-color: currentColor; font-weight: var(--cds-font-weight-medium); }
+  .cx-tabs button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .cx-tab { display: grid; gap: var(--cds-gap-lg); }
+  .cx-q { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display: grid; gap: var(--cds-gap-md); }
+  .cx-q-label { margin: 0; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); letter-spacing: .04em; }
+  .cx-q-text { margin: 0; font-family: var(--font-anthropic-serif); font-size: var(--cds-font-size-heading); line-height: 1.4; text-wrap: balance; }
+  .cx-q-cols { display: grid; gap: var(--cds-gap-md); grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+  .cx-q-cols ul { margin: var(--cds-gap-xs) 0 0; padding-left: 1.1em; display: grid; gap: 4px; font-size: var(--cds-font-size-body); line-height: 1.5; }
+  .cx-hint { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+  .cx-section-h { margin: var(--cds-pad-md) 0 0; font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); }
+  .cx-search { font: inherit; font-size: var(--cds-font-size-caption); padding: var(--cds-pad-xs) var(--cds-pad-sm); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-bg); color: var(--color-fg); width: min(100%, 16rem); }
+  .cx-sw-ok { background: var(--color-ok); }
+  .cx-sw-bad { background: var(--color-bad); }
+  .cx-tall2 { min-height: 22rem; }
+  .cx-sw-hollow { background: transparent; border: 1.5px solid var(--color-fg-muted); box-sizing: border-box; }
+  .cx-ztable { max-width: 34rem; }
+  .cx-example { background: var(--color-panel-2, rgba(127,127,127,0.06)); border-left: 3px solid var(--color-accent, #2563eb); }
+  .cx-example-inline { padding: 0.75rem 1rem; margin: 0.75rem 0; border-radius: 6px; }
+  .cx-ztable td, .cx-ztable th { text-align: center; }
+  .cx-diff { text-decoration: underline dotted; text-underline-offset: 3px; }
+  .cx-ideas { margin: 0; padding-left: 1.2em; display: grid; gap: var(--cds-gap-xs); font-size: var(--cds-font-size-body); line-height: 1.6; max-width: 52rem; }
+  .cx-ideas b { font-weight: 600; }
+  .cx-howto { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.5; }
+  [data-dash-source-state=refreshing] { opacity: .5; transition: opacity var(--cds-dur-slow); }
+  [data-dash-source-state=empty] { color: transparent; }
+  .cx-terms { border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-sm) var(--cds-pad-lg); }
+  .cx-terms > summary { cursor: pointer; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); padding: var(--cds-pad-xs) 0; }
+  .cx-terms > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  .cx-terms[open] > summary { margin-bottom: var(--cds-gap-sm); }
+  .cx-terms-body { display: grid; gap: var(--cds-gap-sm); }
+  .cx-dl { margin: 0; display: grid; grid-template-columns: minmax(9rem, 15rem) 1fr; gap: 8px 18px; font-size: var(--cds-font-size-caption); line-height: 1.5; max-width: 60rem; }
+  .cx-dl dt { font-weight: 600; color: var(--color-fg); }
+  .cx-dl dd { margin: 0; color: var(--color-fg-muted); }
+  .cx-acc { background: var(--color-panel); }
+  .cx-acc > summary { font-size: var(--cds-font-size-heading); padding: var(--cds-pad-sm) 0; }
+  .cx-acc-body { display: grid; gap: var(--cds-gap-md); padding-bottom: var(--cds-pad-sm); }
+  .cx-acc-body h3 { margin: var(--cds-gap-sm) 0 0; font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); }
+  .cx-reported { margin: 0; max-width: 46rem; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); line-height: 1.5; }
+  #comm-table th { position: static; }
+  #comm-table thead { position: sticky; top: 0; z-index: 1; background: var(--color-panel); }
+  #comm-table .cx-grp th { font-size: var(--cds-font-size-caption); color: var(--color-fg); text-align: center; padding: var(--cds-pad-xs) var(--cds-pad-sm); border-bottom: 1px solid var(--color-border-line); white-space: normal; line-height: 1.3; }
+  #comm-table .cx-grp th + th { border-left: 1px solid var(--color-border-line); }
+  #comm-table .cx-grp .cx-grp-sub { display: block; font-weight: 400; color: var(--color-fg-muted); }
+  .cx-narrow-only { display: none; }
+  @media (max-width: 560px) { .cx-dl { grid-template-columns: 1fr; gap: 2px; } .cx-dl dd { margin-bottom: 8px; } #comm-table .cx-grp th.cx-wide-only { display: none; } #comm-table .cx-grp th.cx-narrow-only { display: table-cell; } }
+  .cx-note, .cx-dl, .cx-reported { font-size: 0.875rem; line-height: 1.55; }
+  .cx-tile-label, .cx-tile-sub, .cx-legend, .cx-hint { font-size: 0.8125rem; }
+  .cx-table { font-size: 0.8125rem; }
+  .cx-row-sub { color: var(--color-fg-muted); }
+  .cx-mrow { display: grid; grid-template-columns: minmax(0, 9rem) 1fr 4.6rem 4rem 4.8rem; align-items: center; gap: var(--cds-gap-sm); font-size: 0.8125rem; }
+  .cx-mhead { color: var(--color-fg-muted); font-size: 0.75rem; border-bottom: 1px solid var(--color-border-line); padding-bottom: 4px; }
+  .cx-mnum { text-align: right; font-variant-numeric: tabular-nums; }
+  @media (max-width: 560px) { .cx-mrow { grid-template-columns: minmax(0, 6.5rem) 1fr 4rem 3.4rem 4.2rem; } }
+</style>
+
+<div class="cx" id="top">
+  <header class="cx-head" id="summary">
+    <h1 class="cx-title">Chicago Crime Dashboard</h1>
+    <p class="cx-lede">From January 1 to October 21, 2026, Chicago recorded <b data-draw="k-n" data-source="kpi">—</b> <b data-draw="picked">—</b> incidents, <b data-draw="k-dir">—</b> <b data-draw="k-delta-abs" data-source="kpi">—</b> from the same period in 2025. Of these, <b data-draw="k-arrest-2" data-source="kpi">—</b> involved an arrest.</p>
+    <p class="cx-reported">This dashboard analyzes reported crime incidents recorded by the Chicago Police Department. It does not capture all crime or measure every aspect of neighborhood safety.</p>
+    <div class="cx-bar">
+      <label for="cx-type">Crime type</label>
+      <select id="cx-type" data-draw="type-select" data-source="ytd"></select>
+      <button class="cx-clear" id="cx-clear" type="button" hidden>All types</button>
+      <span class="cx-hint">The type filter applies to the Overview and Policing tabs</span>
+    </div>
+  </header>
+
+  <nav class="cx-tabs" id="roles" role="tablist" aria-label="View by role">
+    <button type="button" role="tab" data-tab-btn="overview" aria-selected="true">Overview</button>
+    <button type="button" role="tab" data-tab-btn="home" aria-selected="false">Home search</button>
+    <button type="button" role="tab" data-tab-btn="invest" aria-selected="false">Investors</button>
+    <button type="button" role="tab" data-tab-btn="shop" aria-selected="false">Business owners</button>
+    <button type="button" role="tab" data-tab-btn="police" aria-selected="false">Policing</button>
+    <button type="button" role="tab" data-tab-btn="method" aria-selected="false">Method</button>
+  </nav>
+
+  <section class="cx-tab" id="overview" data-tab="overview">
+  <div class="cx-q">
+    <p class="cx-q-label">The question</p>
+    <p class="cx-q-text">How is reported crime changing across Chicago? Which types of incidents are increasing or decreasing, and when and where do they occur?</p>
+    <p class="cx-note">Start here for a citywide overview. The other tabs focus on specific decisions: choosing a home, investing, running a business and policing.</p>
+  </div>
+  <details class="cx-terms" data-terms="overview">
+    <summary>Understanding the metrics</summary>
+    <div class="cx-terms-body"><dl class="cx-dl" data-draw="terms" data-terms-list="overview"></dl><p class="cx-note">Full definitions, calculations and limitations are on the Method tab.</p></div>
+  </details>
+
+  <section class="cx-tiles" id="kpis" aria-label="Key figures">
+    <div class="cx-tile">
+      <span class="cx-tile-label">2026 incidents · Jan 1–Oct 21</span>
+      <span class="cx-tile-value" data-draw="k-n2" data-source="kpi">—</span>
+      <span class="cx-tile-sub">Same period, 2025 <span data-draw="k-n25" data-source="kpi">—</span></span>
+    </div>
+    <div class="cx-tile">
+      <span class="cx-tile-label">vs. same period in 2025</span>
+      <span class="cx-tile-value" data-draw="k-delta" data-source="kpi">—</span>
+      <span class="cx-tile-sub">vs. same period in 2024 <span data-draw="k-delta24" data-source="kpi">—</span></span>
+    </div>
+    <div class="cx-tile">
+      <span class="cx-tile-label">% of incidents with an arrest</span>
+      <span class="cx-tile-value" data-draw="k-arrest" data-source="kpi">—</span>
+      <span class="cx-tile-sub">vs. same period in 2025 <span data-draw="k-arrest-d" data-source="kpi">—</span></span>
+    </div>
+    <div class="cx-tile">
+      <span class="cx-tile-label">% of incidents flagged as domestic-related</span>
+      <span class="cx-tile-value" data-draw="k-dom" data-source="kpi">—</span>
+      <span class="cx-tile-sub">vs. same period in 2025 <span data-draw="k-dom-d" data-source="kpi">—</span></span>
+    </div>
+  </section>
+  <p class="cx-note">Reporting delays and historical revisions vary by crime type. Recent incident counts may be incomplete, which can affect year-over-year comparisons, especially for types such as sexual assault and fraud.</p>
+
+  <section class="cx-card" id="trend">
+    <h2>Incidents per month</h2>
+    <p class="cx-note">January 2024 to October 2026. October 2026 runs only to the 21st and is shown lighter. Hover over a bar to see that month's % of incidents with an arrest.</p>
+    <div class="cx-chart" id="trend-chart" data-draw="monthly" data-source="monthly"></div>
+  </section>
+
+  <div class="cx-grid">
+    <section class="cx-card" id="when">
+      <h2>Day of week × hour of day</h2>
+      <p class="cx-note">January 2024 to October 2026 combined; darker means more incidents. The concentration at midnight may partly reflect the use of 00:00 when the exact time is unknown.</p>
+      <div class="cx-chart" id="heat-chart" data-draw="heat" data-source="heat"></div>
+    </section>
+    <section class="cx-card" id="where">
+      <h2>Incident density map</h2>
+      <p class="cx-note">Each cell is about 830 m square, January 2024 to October 2026 combined. North is up; the blank area to the east is Lake Michigan. Darker cells mean more recorded incidents; population and foot traffic are not taken into account, so this is not a measure of personal risk.</p>
+      <div class="cx-chart cx-tall" id="map-chart" data-draw="map" data-source="grid"></div>
+    </section>
+  </div>
+
+  <div class="cx-grid">
+    <section class="cx-card" id="districts">
+      <h2>Incidents by police district</h2>
+      <p class="cx-note">The source data contains 22 geographic police districts and two additional district codes (31 and 61). Both are kept so citywide totals reconcile and should be read separately from the geographic districts. Records without a community area (community area 0) are excluded from the per-capita figures on the Home search and Investors tabs.</p>
+      <p class="cx-note">Jan 1–Oct 21, sorted by 2026 count.</p>
+      <div class="cx-legend"><span><i class="cx-sw cx-sw-a" data-draw="sw-a"></i>2026</span><span><i class="cx-sw cx-sw-ref"></i>Same period, 2025</span></div>
+      <div class="cx-chart" id="district-chart" data-draw="district" data-source="district"></div>
+    </section>
+    <section class="cx-card" id="places">
+      <h2>Most common locations</h2>
+      <p class="cx-note">Jan 1–Oct 21, 2026, top 10; incident count and % of incidents with an arrest on the right.</p>
+      <div class="cx-chart" id="location-chart" data-draw="location" data-source="location"></div>
+    </section>
+  </div>
+
+  <section class="cx-card" id="types">
+    <h2>Crime types compared</h2>
+    <p class="cx-note">Same period (Jan 1–Oct 21) each year. “Domestic share” is the share of that type's incidents that police flagged as domestic-related (between spouses, partners, former partners, family members or people who live together). Domestic is not a crime type but a flag on every incident, so thefts, batteries and others can all be domestic. Select a row to filter the Overview and Policing tabs by that type; select a column header to sort.</p>
+    <div class="cx-tablebox">
+      <table class="cx-table" id="type-table" data-source="kpi" data-row-key="type">
+        <thead>
+          <tr>
+            <th data-field="type"><button type="button" data-sort="type">Type</button></th>
+            <th data-field="n_2026"><button type="button" data-sort="n_2026">2026</button></th>
+            <th data-field="n_2025" class="cx-hide-narrow"><button type="button" data-sort="n_2025">2025</button></th>
+            <th data-field="change"><button type="button" data-sort="change">Year-over-year</button></th>
+            <th data-field="arrest_rate"><button type="button" data-sort="arrest_rate">% with an arrest</button></th>
+            <th data-field="domestic_share" class="cx-hide-narrow"><button type="button" data-sort="domestic_share">Domestic share</button></th>
+          </tr>
+        </thead>
+        <tbody data-draw="table-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="cx-card" id="domestic-mix">
+    <h2>Domestic-related incidents by crime type</h2>
+    <p class="cx-note">The denominator is all domestic-related incidents from Jan 1–Oct 21, 2026, showing each crime type's share. That is a different denominator from “Domestic share” in the table above: battery accounts for <b data-draw="dom-ex" data-source="ytd" data-key="of_domestic">—</b> of domestic-related incidents, while <b data-draw="dom-ex" data-source="ytd" data-key="of_battery">—</b> of all battery incidents are flagged as domestic-related. This chart ignores the type filter; the selected type is highlighted.</p>
+    <div class="cx-chart" id="dommix-chart" data-draw="dommix" data-source="dom_mix"></div>
+  </section>
+
+  </section>
+
+  <section class="cx-tab" id="home" data-tab="home" hidden>
+  <div class="cx-q">
+    <p class="cx-q-label">The question</p>
+    <p class="cx-q-text">How can I compare neighborhoods when deciding where to live?</p>
+    <div class="cx-q-cols">
+      <div><p class="cx-q-label">What to consider</p><ul>
+        <li>Serious violent crime (FBI Part I) per capita: incidents per 1,000 residents per year, closer to personal safety than total incidents</li>
+        <li>Simple assault and battery (excluding domestic) and burglary at residential locations, as background</li>
+        <li>Three-year trend: change relative to the citywide trend, rather than single-year swings</li>
+        <li>Small-population communities: interpret their rates with caution</li>
+        <li>Home values and rents, as background</li>
+        <li>Schools: assigned by address; look them up with the official CPS tool (below)</li>
+      </ul></div>
+      <div><p class="cx-q-label">What this data can't answer</p><ul>
+        <li>Which school a specific home is assigned to, or its actual price</li>
+        <li>Commute times</li>
+        <li>Road safety: reported crime is only one part of neighborhood safety. Families with children should also consider pedestrian and cyclist injuries, severe traffic crashes, and whether routes to school, parks and transit are safe (planned for a later version)</li>
+        <li>Unreported crime: the data covers only incidents recorded by police</li>
+      </ul></div>
+    </div>
+  </div>
+  <details class="cx-terms" data-terms="home">
+    <summary>Understanding the metrics</summary>
+    <div class="cx-terms-body"><dl class="cx-dl" data-draw="terms" data-terms-list="home"></dl><p class="cx-note">Full definitions, calculations and limitations are on the Method tab.</p></div>
+  </details>
+  <h2 class="cx-section-h" id="neighborhoods">Community area comparison · for home search</h2>
+  <p class="cx-note">Chicago's 77 community areas, 2019–2025.<b>Serious violent crime</b> means FBI Part I violent offenses, codes 01A, 02, 03, 04A, 04B (homicide, criminal sexual assault, robbery, aggravated assault, aggravated battery), <b>excluding simple assault and simple battery</b>; those two are listed separately in the detail table as background (excluding domestic). Population is the ACS estimate from CMAP's Community Data Snapshots. “Level” is serious violent crime per 1,000 residents per year in 2023–2025; “trend” is the change from 2019–2021 to 2023–2025 relative to the citywide trend; a community's own rate and its performance relative to Chicago overall can move in different directions. A community counts as “improving” or “worsening” only if its change relative to the citywide trend is at least <b data-draw="rule-rel">—</b>, and its adjusted z-value exceeds <b data-draw="rule-z">—</b> in absolute value. Definitions and limitations are on the Method tab. This section ignores the type filter and is not investment advice.</p>
+
+  <section class="cx-card" id="community-quadrant">
+    <h2>Serious violent crime level × three-year trend</h2>
+    <p class="cx-note">The horizontal axis is serious violent crime per 1,000 residents per year in 2023–2025 (log scale); the vertical axis is the three-year change relative to the citywide trend: communities above zero did worse than the citywide trend, those below zero did better. The shaded band marks changes within ±10%; outside it, a community is classified only if its adjusted z-value also passes the threshold. The dashed vertical line is the median community. Colors follow the adjusted z-value; hollow dots are communities with fewer than <b data-draw="rule-small">—</b>  residents, whose rates can shift noticeably with a few incidents. If current crime levels are your priority, start on the left, then use the colors to assess the trend. Hover for details.</p>
+    <div class="cx-legend"><span><i class="cx-sw cx-sw-ok"></i>Improving</span><span><i class="cx-sw cx-sw-bad"></i>Worsening</span><span><i class="cx-sw"></i>No clear change</span><span><i class="cx-sw cx-sw-hollow"></i>Small population — interpret with caution</span></div>
+    <div class="cx-chart cx-tall2" id="quadrant-chart" data-draw="pc-quadrant" data-source="trend_calc"></div>
+  </section>
+
+  <section class="cx-card" id="calm">
+    <h2>Lowest serious violent crime per capita (top 15; ties at two decimals included)</h2>
+    <p class="cx-note">Serious violent crime per 1,000 residents per year, 2023–2025, with the three-year trend on the right.</p>
+    <div class="cx-chart" data-draw="pc-calm" data-source="trend_calc"></div>
+  </section>
+
+  <section class="cx-card cx-example" id="example-home">
+    <h2>How to use this: different priorities can change your shortlist</h2>
+    <p class="cx-note">On serious violent crime alone, North Center ( <b data-draw="ex-val" data-source="trend_calc" data-field="violent_rate" data-where="name=North%20Center" data-fmt="2">—</b> per 1,000) is lower than Jefferson Park (<b data-draw="ex-val" data-source="trend_calc" data-field="violent_rate" data-where="name=Jefferson%20Park" data-fmt="2">—</b>). But Jefferson Park's burglary at residential locations ( <b data-draw="ex-val" data-source="trend_calc" data-field="res_burglary_rate_hu" data-where="name=Jefferson%20Park" data-fmt="2">—</b> per 1,000 housing units) is less than half of North Center's (<b data-draw="ex-val" data-source="trend_calc" data-field="res_burglary_rate_hu" data-where="name=North%20Center" data-fmt="2">—</b>), and its median home value (<b data-draw="ex-val" data-source="trend_calc" data-field="med_home_value" data-where="name=Jefferson%20Park" data-fmt="k">—</b> vs <b data-draw="ex-val" data-source="trend_calc" data-field="med_home_value" data-where="name=North%20Center" data-fmt="k">—</b>) and median rent (<b data-draw="ex-val" data-source="trend_calc" data-field="med_rent" data-where="name=Jefferson%20Park" data-fmt="money">—</b> vs <b data-draw="ex-val" data-source="trend_calc" data-field="med_rent" data-where="name=North%20Center" data-fmt="money">—</b>) are also lower. Which community better meets your needs depends on your priorities and budget. Use the table below to compare the factors that matter most to you.</p>
+  </section>
+
+  <section class="cx-card" id="community-table">
+    <h2>Community area detail</h2>
+    <p class="cx-note">Search for a community or select a column header to sort. Compare current crime levels, relative trends and housing costs based on your priorities. The groups use different time periods and denominators (shown in the headers); see Understanding the metrics above for definitions. Only communities classified as improving or worsening are colored. A large percentage change alone does not determine the classification: Edison Park's relative increase of about 33% starts from a very low base and does not meet the adjusted z-value threshold.</p>
+    <input class="cx-search" id="cx-comm-q" type="search" placeholder="Search a community, e.g. Hyde Park" aria-label="Search communities">
+    <div class="cx-tablebox">
+      <table class="cx-table" id="comm-table" data-source="trend_calc" data-row-key="GEOID">
+        <thead>
+          <tr class="cx-grp">
+            <th></th>
+            <th colspan="2" class="cx-wide-only">Level · 2023–2025<span class="cx-grp-sub">per 1,000 residents per year</span></th>
+            <th class="cx-narrow-only">Level · 2023–25<span class="cx-grp-sub">per 1,000 residents / yr</span></th>
+            <th colspan="2" class="cx-wide-only">Three-year trend<span class="cx-grp-sub">2023–25 vs 2019–21, relative to the citywide trend</span></th>
+            <th colspan="2" class="cx-narrow-only">Three-year trend<span class="cx-grp-sub">2023–25 vs 2019–21</span></th>
+            <th colspan="2" class="cx-wide-only">Background · 2024–2025 average<span class="cx-grp-sub">per year</span></th>
+            <th colspan="3" class="cx-wide-only">Background · ACS 2020–2024<span class="cx-grp-sub">five-year estimates</span></th>
+          </tr>
+          <tr>
+            <th data-field="name"><button type="button" data-csort="name">Community area</button></th>
+            <th data-field="violent_rate"><button type="button" data-csort="violent_rate">Serious violent crime</button></th>
+            <th data-field="property_rate" class="cx-hide-narrow"><button type="button" data-csort="property_rate">Property crime</button></th>
+            <th data-field="rel_change"><button type="button" data-csort="rel_change">vs citywide trend</button></th>
+            <th data-field="label_adj"><button type="button" data-csort="label_adj">Trend classification</button></th>
+            <th data-field="simple_nondom_rate" class="cx-hide-narrow"><button type="button" data-csort="simple_nondom_rate">Simple assault &amp; battery*<br>per 1,000 residents</button></th>
+            <th data-field="res_burglary_rate_hu" class="cx-hide-narrow"><button type="button" data-csort="res_burglary_rate_hu">Residential burglary**<br>per 1,000 housing units</button></th>
+            <th data-field="med_home_value" class="cx-hide-narrow"><button type="button" data-csort="med_home_value">Median home value</button></th>
+            <th data-field="med_rent" class="cx-hide-narrow"><button type="button" data-csort="med_rent">Median rent</button></th>
+            <th data-field="pop_2025" class="cx-hide-narrow"><button type="button" data-csort="pop_2025">Population</button></th>
+          </tr>
+        </thead>
+        <tbody data-draw="pc-comm-body"></tbody>
+      </table>
+    </div>
+    <p class="cx-note">* Simple assault &amp; battery (FBI 08A, 08B), excluding domestic incidents. ** Burglary at residential locations, grouped by the recorded location of occurrence. A community name followed by * has a small population: interpret with caution.</p>
+  </section>
+
+  <section class="cx-card" id="schools">
+    <h2>Schools and enrollment</h2>
+    <p class="cx-note">For families with school-age children, safety is only part of choosing a home. Chicago Public Schools (CPS) assigns schools by address: every address has a neighborhood elementary school (usually K–8) and a neighborhood high school, and a few areas also have a middle-school boundary; students living inside a boundary are guaranteed a seat. School boundaries don't match community areas, so different addresses in the same community can be assigned different schools, and the assigned school may be in a neighboring community; the nearest school isn't necessarily the assigned one. Application-based schools (selective enrollment, magnet, charter) don't guarantee admission.</p>
+    <p class="cx-note">So this dashboard doesn't roll schools up to the community level. Once you have a specific home in mind, look up its assigned schools by address with the official CPS tool: <a href="https://schoolinfo.cps.edu/schoollocator/" target="_blank" rel="noopener">CPS School Locator</a>. Boundaries are as confirmed by CPS.</p>
+  </section>
+
+  </section>
+
+  <section class="cx-tab" id="invest" data-tab="invest" hidden>
+  <div class="cx-q">
+    <p class="cx-q-label">The question</p>
+    <p class="cx-q-text">How are local crime trends changing relative to Chicago overall, and what might warrant further investigation before investing?</p>
+    <div class="cx-q-cols">
+      <div><p class="cx-q-label">What to consider</p><ul>
+        <li>Relative change: favorable crime trends may contribute to a community's appeal. Use them to find areas worth investigating, and consider them alongside current crime levels, home values, rents and other market factors (transit, housing supply, jobs and schools also affect prices)</li>
+        <li>Three-year trends, to reduce the influence of single-year fluctuations</li>
+        <li>Only changes that meet both the size and the statistical screening criteria are classified</li>
+        <li>How adjacent communities changed: whether similar changes extend beyond this community</li>
+      </ul></div>
+      <div><p class="cx-q-label">What this data can't answer</p><ul>
+        <li>Whether prices already reflect an improvement: median home values and rents appear only as background (hover over a community name, or see the Home search table); the dashboard does not analyze the relationship</li>
+        <li>Why things changed: policing, the economy and population shifts are all possible causes</li>
+        <li>Rental yields and vacancy</li>
+      </ul></div>
+    </div>
+  </div>
+  <details class="cx-terms" data-terms="invest">
+    <summary>Understanding the metrics</summary>
+    <div class="cx-terms-body"><dl class="cx-dl" data-draw="terms" data-terms-list="invest"></dl><p class="cx-note">Full definitions, calculations and limitations are on the Method tab.</p></div>
+  </details>
+  <section class="cx-tiles" id="invest-counts" aria-label="Three-year trend classification">
+    <div class="cx-tile">
+      <span class="cx-tile-label">Improving communities</span>
+      <span class="cx-tile-value" data-draw="sum-cell" data-method="adjusted" data-col="improving" data-source="trend_summary">—</span>
+      <span class="cx-tile-sub">Before adjustment: <span data-draw="sum-cell" data-method="poisson" data-col="improving" data-source="trend_summary">—</span></span>
+    </div>
+    <div class="cx-tile">
+      <span class="cx-tile-label">Worsening communities</span>
+      <span class="cx-tile-value" data-draw="sum-cell" data-method="adjusted" data-col="worsening" data-source="trend_summary">—</span>
+      <span class="cx-tile-sub">Before adjustment: <span data-draw="sum-cell" data-method="poisson" data-col="worsening" data-source="trend_summary">—</span></span>
+    </div>
+    <div class="cx-tile">
+      <span class="cx-tile-label">No clear change</span>
+      <span class="cx-tile-value" data-draw="sum-cell" data-method="adjusted" data-col="none" data-source="trend_summary">—</span>
+      <span class="cx-tile-sub">Before adjustment: <span data-draw="sum-cell" data-method="poisson" data-col="none" data-source="trend_summary">—</span></span>
+    </div>
+    <div class="cx-tile">
+      <span class="cx-tile-label">Citywide serious violent crime per capita · three-year change</span>
+      <span class="cx-tile-value" data-draw="param" data-key="city_change_3yr" data-fmt="pct" data-source="params">—</span>
+      <span class="cx-tile-sub">2023–2025 vs 2019–2021</span>
+    </div>
+  </section>
+  <p class="cx-note"><b>A community's crime rate and its performance relative to Chicago overall can move in different directions.</b> Each community is compared with the citywide change over the same period. Classifications use the adjusted z-value. Without the adjustment, <span data-draw="sum-cell" data-method="poisson" data-col="worsening" data-source="trend_summary">—</span> communities would be classified as worsening, compared with <span data-draw="sum-cell" data-method="adjusted" data-col="worsening" data-source="trend_summary">—</span> under the adjusted method. See the Method tab for details.</p>
+  <div class="cx-grid">
+    <section class="cx-card" id="improving">
+      <h2>Communities improving relative to the citywide trend</h2>
+      <p class="cx-note">Sorted by three-year change relative to the citywide trend. Each row shows three things: how the community changed relative to Chicago overall (bar and first number), its current level, and how its neighbors changed on average. Hover over a name for median home value and rent.</p>
+      <div class="cx-chart" data-draw="pc-improving" data-source="trend_calc"></div>
+    </section>
+    <section class="cx-card" id="worsening">
+      <h2>Communities worsening relative to the citywide trend</h2>
+      <p class="cx-note">Same layout as the chart on the left. Read worsening alongside level: even with a worsening relative trend, some communities still have low serious violent crime, so readers should weigh the current level and other factors together.</p>
+      <div class="cx-chart" data-draw="pc-worsening" data-source="trend_calc"></div>
+    </section>
+  </div>
+  <section class="cx-card cx-example" id="example-invest">
+    <h2>How to use this: compare the current level and the trend</h2>
+    <p class="cx-note">West Garfield Park's serious violent crime rate improved relative to the citywide trend (<b data-draw="ex-val" data-source="trend_calc" data-field="rel_change" data-where="name=West%20Garfield%20Park" data-fmt="pct">—</b>), yet its recent rate of <b data-draw="ex-val" data-source="trend_calc" data-field="violent_rate" data-where="name=West%20Garfield%20Park" data-fmt="2">—</b> per 1,000 residents remains nearly four times the citywide rate of <b data-draw="city-rate" data-source="rolling">—</b>. Edgewater shows the opposite pattern: its relative trend worsened (<b data-draw="ex-val" data-source="trend_calc" data-field="rel_change" data-where="name=Edgewater" data-fmt="pct">—</b>; adjusted <b data-draw="ex-val" data-source="trend_calc" data-field="z_adjusted" data-where="name=Edgewater" data-fmt="z">—</b>, just above the threshold of 2), but its rate of <b data-draw="ex-val" data-source="trend_calc" data-field="violent_rate" data-where="name=Edgewater" data-fmt="2">—</b> remains well below the citywide rate. Consider both the current level and the direction of change when deciding which communities warrant further investigation.</p>
+  </section>
+
+  <section class="cx-card" id="rolling-trend">
+    <h2>Rolling three-year trend: community vs city</h2>
+    <p class="cx-note">Each point is the three-year average ending that year, in serious violent crime per 1,000 residents per year. The solid line is the selected community; the gray dashed line is the city. Compare how the community's rate changes over time with Chicago's overall trend; relative change uses proportional changes in the two rates (formula on the Method tab). Each point shares two years of data with the previous one, so the lines change gradually.</p>
+    <div class="cx-bar">
+      <label for="cx-comm-pick">Community</label>
+      <select id="cx-comm-pick" data-draw="comm-pick" data-source="trend"></select>
+    </div>
+    <div class="cx-legend"><span><i class="cx-sw cx-sw-a" data-draw="sw-a"></i>Selected community</span><span><i class="cx-sw cx-sw-ref"></i>City</span></div>
+    <div class="cx-chart" id="rolling-chart" data-draw="pc-rolling" data-source="rolling"></div>
+  </section>
+  </section>
+  <section class="cx-tab" id="shop" data-tab="shop" hidden>
+  <div class="cx-q">
+    <p class="cx-q-label">The question</p>
+    <p class="cx-q-text">What crime patterns should I consider when choosing a business location, planning opening hours or assessing security needs?</p>
+    <div class="cx-q-cols">
+      <div><p class="cx-q-label">What to consider</p><ul>
+        <li>Timing: citywide theft and robbery patterns can help inform discussions about opening hours, staffing and security</li>
+        <li>Location types: compare the number of reported thefts across retail stores, streets and other settings</li>
+        <li>Use the Theft filter on the Overview tab to explore where reported thefts are concentrated across the city; these include both commercial and non-commercial locations</li>
+      </ul></div>
+      <div><p class="cx-q-label">What this data can't answer</p><ul>
+        <li>Crime risk at a specific business or address (the charts are citywide totals)</li>
+        <li>Foot traffic and revenue potential</li>
+        <li>Financial losses per incident</li>
+        <li>Commercial rents and operating costs</li>
+        <li>The best opening and closing hours for a particular business</li>
+      </ul></div>
+    </div>
+  </div>
+  <details class="cx-terms" data-terms="shop">
+    <summary>Understanding the metrics</summary>
+    <div class="cx-terms-body"><dl class="cx-dl" data-draw="terms" data-terms-list="shop"></dl><p class="cx-note">Full definitions, calculations and limitations are on the Method tab.</p></div>
+  </details>
+  <p class="cx-note">Both heat maps: January 2024 to October 2026 combined; they ignore the type filter. Color intensity is scaled separately for each map, so compare patterns within each chart rather than shading across charts.</p>
+  <div class="cx-grid">
+    <section class="cx-card" id="shop-theft-heat">
+      <h2>When theft peaks</h2>
+      <p class="cx-note">Reported thefts are more concentrated during daytime and afternoon hours.</p>
+      <div class="cx-chart" data-draw="heat" data-source="heat" data-type="THEFT"></div>
+    </section>
+    <section class="cx-card" id="shop-robbery-heat">
+      <h2>When robbery peaks</h2>
+      <p class="cx-note">Reported robberies are more concentrated in the evening, with additional weekend activity in the early morning hours.</p>
+      <div class="cx-chart" data-draw="heat" data-source="heat" data-type="ROBBERY"></div>
+    </section>
+  </div>
+  <div class="cx-grid">
+    <section class="cx-card" id="shop-theft-places">
+      <h2>Most common locations for theft</h2>
+      <p class="cx-note">Jan 1–Oct 21, 2026, top 10. Numbers on the right: <b>incidents · % of those incidents with an arrest</b>.</p>
+      <div class="cx-chart" data-draw="location" data-source="location" data-type="THEFT"></div>
+    </section>
+    <section class="cx-card" id="shop-burglary-places">
+      <h2>Commercial burglary by location type (top 12)</h2>
+      <p class="cx-note">2024–2025. Commercial locations account for about <b data-draw="burg-share" data-source="burg_class">—</b> of all burglaries; residential burglary is on the Home search tab. Numbers on the right: <b>incidents (share of all commercial burglaries)</b>. Restaurants account for the largest share, but that does not mean an individual restaurant faces a higher burglary risk than a retail store: comparing risk would need the number of establishments of each type and their exposure.</p>
+      <div class="cx-chart" data-draw="burg-comm" data-source="burg_comm"></div>
+    </section>
+  </div>
+  </section>
+
+  <section class="cx-tab" id="police" data-tab="police" hidden>
+  <div class="cx-q">
+    <p class="cx-q-label">The question</p>
+    <p class="cx-q-text">Which crime patterns, locations and time periods warrant further assessment for police resource planning?</p>
+    <div class="cx-q-cols">
+      <div><p class="cx-q-label">What to consider</p><ul>
+        <li>Day of week × hour: helps identify times that may need more coverage</li>
+        <li>Counts and year-over-year change by district: helps identify areas where policing needs merit further assessment</li>
+        <li>Monthly trend and seasonality: helps identify seasonal patterns for resource planning</li>
+        <li>% of incidents with an arrest, by type (see the type table on the Overview)</li>
+      </ul></div>
+      <div><p class="cx-q-label">What this data can't answer</p><ul>
+        <li>Current staffing and response times</li>
+        <li>Policing demand: incident counts are only a reference. Each incident needs different numbers of officers, time and urgency, and the crime type recorded afterwards doesn't show whether an urgent response was needed at the time</li>
+        <li>Differences in reporting: some crimes are rarely reported</li>
+        <li>Differences in patrol activity may affect how many incidents are detected and recorded</li>
+      </ul></div>
+    </div>
+  </div>
+  <details class="cx-terms" data-terms="police">
+    <summary>Understanding the metrics</summary>
+    <div class="cx-terms-body"><dl class="cx-dl" data-draw="terms" data-terms-list="police"></dl><p class="cx-note">Full definitions, calculations and limitations are on the Method tab.</p></div>
+  </details>
+  <p class="cx-note">Data on this tab: individual records from January 2024 to October 21, 2026, by police district, including domestic incidents. The Home search and Investors tabs use community areas and normalized rates, with time periods and denominators varying by indicator. For three-year serious violent crime trends by community, see the Investors tab.</p>
+  <section class="cx-card" id="police-trend">
+    <h2>Incidents per month</h2>
+    <p class="cx-note">Follows the type filter at the top. October 2026 runs only to the 21st and is shown lighter.</p>
+    <div class="cx-chart" data-draw="monthly" data-source="monthly"></div>
+  </section>
+  <div class="cx-grid">
+    <section class="cx-card" id="police-heat">
+      <h2>Day of week × hour of day</h2>
+      <p class="cx-note">Follows the type filter; January 2024 to October 2026 combined.</p>
+      <div class="cx-chart" data-draw="heat" data-source="heat"></div>
+      <p class="cx-note"><b>How to read this chart</b></p>
+      <ul class="cx-ideas cx-howto">
+        <li>Darker cells indicate more recorded incidents.</li>
+        <li>Times reflect when incidents were recorded as occurring, rather than when they were reported or when police responded.</li>
+        <li>Concentrations at midnight and other round hours may partly reflect approximate or unknown occurrence times.</li>
+        <li>Staffing decisions require additional information, including calls for service, response times and workload.</li>
+      </ul>
+    </section>
+    <section class="cx-card" id="police-districts">
+      <h2>Incidents by police district</h2>
+      <p class="cx-note">The source data contains 22 geographic police districts and two additional district codes (31 and 61). Both are kept so citywide totals reconcile and should be read separately from the geographic districts. Records without a community area (community area 0) are excluded from the per-capita figures on the Home search and Investors tabs.</p>
+      <p class="cx-note">Follows the type filter; Jan 1–Oct 21. The tick marks the same period in 2025.</p>
+      <p class="cx-note" data-draw="district-insight" data-source="district"></p>
+      <div class="cx-legend"><span><i class="cx-sw cx-sw-a" data-draw="sw-a"></i>2026</span><span><i class="cx-sw cx-sw-ref"></i>Same period, 2025</span></div>
+      <div class="cx-chart" data-draw="district" data-source="district"></div>
+    </section>
+  </div>
+  </section>
+  <section class="cx-tab" id="method" data-tab="method" hidden>
+  <div class="cx-q">
+    <p class="cx-q-label">What this tab explains</p>
+    <p class="cx-q-text">How the per-capita rates and three-year trends on the Home search and Investors tabs are calculated, where the classification rules come from, and their limitations.</p>
+    <p class="cx-note">The summary below stays visible. Definitions, method details and data sources open on demand.</p>
+  </div>
+  <div class="cx-grid">
+    <section class="cx-card" id="m-summary">
+      <h2>Core method at a glance</h2>
+      <ul class="cx-ideas">
+        <li><b>Per-capita rates</b>: incidents per 1,000 residents per year for each of Chicago's 77 community areas. Three-year annualized rates are calculated by dividing total incidents across the three years by the sum of the corresponding annual population estimates, multiplied by 1,000.</li>
+        <li><b>Three-year trend</b>: 2023–2025 compared with 2019–2021 (2022 is a gap year), relative to the citywide trend: (1 + community % change) ÷ (1 + citywide % change) − 1. A community's crime rate and its performance relative to Chicago overall can move in different directions.</li>
+        <li><b>Classification</b>: <b>Improving</b> or <b>Worsening</b> only if the change relative to the citywide trend is at least 10% and the adjusted z-value exceeds 2 in absolute value; otherwise <b>No clear change</b>, meaning the screen did not detect a clear change, not that nothing changed.</li>
+        <li><b>Uncertainty</b>: the adjusted z-value uses random fluctuation estimated from this data (overdispersion); the Poisson z-value is shown for comparison.</li>
+        <li><b>Small populations</b>: communities with fewer than 10,000 residents stay in the analysis and are flagged: interpret with caution.</li>
+      </ul>
+    </section>
+    <section class="cx-card" id="m-limits-summary">
+      <h2>Key limitations</h2>
+      <ul class="cx-ideas">
+        <li><b>Reported is not the same as occurred</b>: only incidents recorded by police are included, and recent counts can still be revised, more for some crime types than others.</li>
+        <li><b>Causes of change are unknown</b>: the dashboard describes changes; it does not explain them. Crime and home prices are related, but causality is not analyzed.</li>
+        <li><b>Read trend alongside level</b>: low-base communities can show large percentages from a few incidents, and unusually high or low values tend to drift back toward the middle.</li>
+        <li><b>Validation status</b>: selected results have been independently recalculated from source data using a separate AI-assisted implementation. Independent SQL reconciliation is planned for v1.1.</li>
+        <li><b>Not advice</b>: public crime statistics only; no group of people is targeted, and nothing here is home-buying or investment advice.</li>
+      </ul>
+    </section>
+  </div>
+  <section class="cx-card cx-example" id="example-method">
+      <h2>How to use this: what does a large percentage change mean?</h2>
+      <p class="cx-note">Edison Park's change relative to the citywide trend is  <b data-draw="ex-val" data-source="trend_calc" data-field="rel_change" data-where="name=Edison%20Park" data-fmt="pct">—</b>, which looks serious; but its serious violent crime is  <b data-draw="ex-val" data-source="trend_calc" data-field="violent_rate" data-where="name=Edison%20Park" data-fmt="2">—</b> per 1,000, the lowest in the city, with only a few dozen incidents over three years, so a handful of incidents inflates the percentage. Its adjusted z-value is far from the threshold (<b data-draw="ex-val" data-source="trend_calc" data-field="z_adjusted" data-where="name=Edison%20Park" data-fmt="z">—</b>), so it is classed as “no clear change”. When reading trends, consider current level, size of change and uncertainty together.</p>
+    </section>
+
+  <details class="cx-terms cx-acc" id="m-terms">
+    <summary>1. Key terms and definitions</summary>
+    <div class="cx-acc-body"><dl class="cx-dl" data-draw="terms" data-terms-list="method-term"></dl></div>
+  </details>
+
+  <details class="cx-terms cx-acc" id="m-indicators">
+    <summary>2. Understanding the indicators</summary>
+    <div class="cx-acc-body"><dl class="cx-dl" data-draw="terms" data-terms-list="method-indicator"></dl></div>
+  </details>
+
+  <details class="cx-terms cx-acc" id="m-methods">
+    <summary>3. Analytical methods</summary>
+    <div class="cx-acc-body">
+      <h3>Classification rules</h3>
+      <ul class="cx-ideas">
+        <li><b>Two three-year windows</b>: 2019–2021 (early) vs 2023–2025 (late). Seven years split neatly into three years before and after, with 2022 as a gap counted in neither, so the windows don't overlap. 2022 still appears in the rolling three-year chart on the Investors tab.</li>
+        <li><b>Why three years, not one</b>: single-year numbers jump around; the median change between adjacent years is about 13%, and the direction flips 2.6 times on average. With three-year averages the median change falls to about 6% and the direction flips about once. Three-year averages reduce the influence of individual years and make broader patterns easier to examine; adjacent rolling windows share two years of data, which also contributes to their smoother appearance.</li>
+        <li><b>Compared with the citywide trend, not just itself</b>: over the same period, citywide serious violent crime per capita changed by  <span data-draw="param" data-key="city_change_3yr" data-fmt="pct" data-source="params">—</span>. A community that changed the same as the city is simply moving with it, so its change relative to the citywide trend is 0. “vs citywide trend” on the dashboard is (1 + community % change) ÷ (1 + citywide % change) − 1. For example, if the city is +5% and a community −10%, the community improved about 14% relative to the citywide trend (0.90 ÷ 1.05 − 1).</li>
+        <li><b>10% threshold</b>: the change relative to the citywide trend must be at least 10%. This analysis is for home seekers and everyday investors, for whom 10% is already hard to ignore. Results at 15% and 20% are in the README as a sensitivity check.</li>
+        <li><b>Absolute z-value above 2</b>: the change must be at least twice the estimated random fluctuation, i.e. past the screening threshold set for this case (an exploratory screen, not a definitive conclusion). The two z-values are compared below.</li>
+        <li><b>Three outcomes</b>: both conditions met and crime fell relative to the citywide trend →  <b>Improving</b>; both met and it rose →  <b>Worsening</b>; either condition not met →  <b>No clear change</b>.</li>
+        <li><b>Small communities</b>: communities with fewer than  <span data-draw="rule-small">—</span>  residents stay in the analysis and are marked with hollow dots and * in the charts, as a reminder that a few more or fewer incidents can shift their rates noticeably.</li>
+      </ul>
+      <h3 id="m-z">Two z-values: different origins, same question</h3>
+      <p class="cx-note">Both ask: how many times larger is this community's relative change than “pure random fluctuation”? They differ in how the size of random fluctuation is obtained.</p>
+    <div class="cx-grid">
+      <div>
+        <p class="cx-q-label">Poisson z-value (comparison)</p>
+        <ul class="cx-ideas">
+          <li><b>From a theoretical assumption</b>: assume incidents occur independently and at random; then the fluctuation in a count is about √count. This is the standard textbook starting point.</li>
+          <li>The initial method rested on this assumption; checking it against the data later showed actual fluctuation above what it predicts (overdispersion), so it is kept as a comparison baseline.</li>
+          <li>Results under this method are in the table below.</li>
+        </ul>
+      </div>
+      <div>
+        <p class="cx-q-label">Adjusted z-value (main method)</p>
+        <ul class="cx-ideas">
+          <li><b>From this data itself</b>: fluctuation is estimated from annual data for the 77 communities, 2019–2025, and compared with what the Poisson assumption predicts.</li>
+          <li>The estimated variance is  <span data-draw="param" data-key="dispersion_index_median" data-fmt="2" data-source="params">—</span>  times the Poisson assumption (median), i.e. “overdispersion”: incidents cluster (one conflict with several victims, a period of concentrated enforcement). How it is estimated: each community's expected count for a year is its seven-year share of citywide incidents × that year's citywide count (removing the citywide rise and fall); its dispersion is Σ(actual − expected)² ÷ expected, divided by 6 (seven years minus one estimated share); the figure shown is the median across the 77 communities.</li>
+          <li>The standard deviation is about  <span data-draw="param" data-key="dispersion_factor" data-fmt="2" data-source="params">—</span>  times the Poisson estimate, so the Poisson z-value is divided by this number. Results under this method are in the table below.</li>
+        </ul>
+      </div>
+    </div>
+    <table class="cx-table cx-ztable" aria-label="Classification of the 77 communities under the two z-values">
+      <thead><tr><th>Trend classification, 77 communities</th><th>Poisson z-value (comparison)</th><th>Adjusted z-value (main method)</th></tr></thead>
+      <tbody>
+        <tr><td class="cx-good">Improving</td><td><span data-draw="sum-cell" data-method="poisson" data-col="improving" data-source="trend_summary">—</span></td><td><b data-draw="sum-cell" data-method="adjusted" data-col="improving" data-source="trend_summary">—</b></td></tr>
+        <tr><td class="cx-badc">Worsening</td><td><span data-draw="sum-cell" data-method="poisson" data-col="worsening" data-source="trend_summary">—</span></td><td><b data-draw="sum-cell" data-method="adjusted" data-col="worsening" data-source="trend_summary">—</b></td></tr>
+        <tr><td>No clear change</td><td><span data-draw="sum-cell" data-method="poisson" data-col="none" data-source="trend_summary">—</span></td><td><b data-draw="sum-cell" data-method="adjusted" data-col="none" data-source="trend_summary">—</b></td></tr>
+      </tbody>
+    </table>
+      <p class="cx-note">So the comparison is between “assumed noise” and “noise estimated from the data”. The adjusted version is more conservative: communities dropped from the Poisson “worsening” list mostly had low crime to begin with. The adjustment factor is a single citywide median, so some communities fluctuate less and some more; the calculation does not separately account for uncertainty in the citywide benchmark or its correlation with individual community rates (with tens of thousands of incidents a year citywide, the effect is small and, under the Poisson assumption, makes the screen slightly conservative). This is an exploratory screen: |z| &gt; 2 means a change passed the screening threshold set for this case, not a definitive conclusion.</p>
+    </div>
+  </details>
+
+  <details class="cx-terms cx-acc" id="m-data">
+    <summary>4. Data sources and limitations</summary>
+    <div class="cx-acc-body">
+      <h3>Data sources and definitions</h3>
+      <ul class="cx-ideas">
+        <li><b>Incidents</b>: Chicago Data Portal “Crimes – 2001 to Present” (ijzp-q8t2), 2019–2025, aggregated by year, community area and FBI code. Incidents with community area 0 or blank ( <span data-draw="param" data-key="excluded_min" data-fmt="int" data-source="params">—</span>–<span data-draw="param" data-key="excluded_max" data-fmt="int" data-source="params">—</span>  per year) are excluded.</li>
+        <li><b>Serious violent / property</b>: FBI Part I definitions as published by the Chicago Police Department; serious violent crime excludes simple assault (08A) and simple battery (08B). In 2025 those two totaled about 55,000, 2.5 times serious violent crime, and about 47% were domestic-related (56% of simple batteries). The Home search tab lists them separately as background and excludes domestic incidents: domestic incidents still matter for community safety and policing, but say less about the risk a newly arriving household faces from living there. Domestic is broader than “within the household” (it also covers former spouses and dating partners), and non-domestic doesn't mean stranger crime (conflicts between neighbors, coworkers or acquaintances count too). Serious violent crime follows the standard definition and includes domestic incidents. Violent: 01A, 02, 03, 04A, 04B; property: 05, 06, 07, 09.</li>
+        <li><b>Population</b>: ACS five-year estimates (TOT_POP) from CMAP's Community Data Snapshots. For 2019–2024, each crime year uses the snapshot released two years later (the release lags the data by about two years). For 2025, the latest available snapshot (2026 release) is also used, the same one as for 2024.</li>
+        <li><b>Denominator check</b>: for 2025 serious violent crime rates, using 2020 Census population instead of the ACS estimate gives a Spearman rank correlation of  <span data-draw="param" data-key="spearman_denominators" data-fmt="3" data-source="params">—</span> between community rankings, with a maximum shift of  <span data-draw="param" data-key="max_rank_shift" data-source="params">—</span>  places. Community rankings were highly consistent across the two population estimates tested.</li>
+        <li><b>Community boundaries</b>: the 77 community areas have been essentially stable since 1980, so years can be compared.</li>
+        <li><b>Burglary by location</b>: FBI 05 means unlawful entry into any structure, not just homes. Of 13,875 burglaries in 2024–2025, about 64% were at residential locations (apartments, residences, residential garages, porches and hallways, CHA apartments, yards), about 28% at commercial locations (restaurants, offices, retail stores, bars, grocery stores, warehouses, hotels and others), and about 8% elsewhere (construction sites, non-residential parking lots, churches, schools, streets, “other”). Burglary at residential locations is calculated per housing unit for home search; burglary at commercial locations is on the Business owners tab.</li>
+        <li><b>What the background measures show</b>: citywide, community rankings on non-domestic simple assault & battery correlate highly with serious violent crime (Spearman about 0.89), and burglary at residential locations about 0.73; but individual communities differ noticeably. Of the 10 communities lowest in serious violent crime, 8 are also in the lowest 10 for simple assault & battery, but only 5 for burglary. For example, North Center is 5th lowest in serious violent crime but only 38th in burglary; West Lawn ties with Garfield Ridge for 15th lowest in serious violent crime at two decimals (3.75 per 1,000) but is 52nd in burglary; Bridgeport is 20th and 48th. Conversely, The Loop is 51st in serious violent crime and second to last in simple assault & battery (only Fuller Park is higher), yet 2nd lowest in burglary. For families considering these communities, the background columns are worth a look.</li>
+        <li><b>Home values and rents (background)</b>: median home value and median monthly rent from the same CMAP snapshot (2026 release), i.e. ACS 2020–2024 five-year estimates. Home value is the owner's own estimate, and rent is the rent on existing leases, not asking rents; neither is adjusted for inflation. Background only: the dashboard doesn't analyze their relationship to crime or use them to calculate investment returns.</li>
+      </ul>
+      <h3 id="m-limits">Limitations</h3>
+      <ul class="cx-ideas">
+      <li><b>Recorded is not the same as occurred</b>: the data covers only incidents recorded by police; reporting rates and patrol intensity affect the numbers.</li>
+      <li><b>Reporting delays and historical data revisions</b>: reported incident counts may change after the original reporting period due to delayed reporting, data processing, reclassification or later corrections. A comparison of two data snapshots taken in October and December 2026 showed larger percentage increases in 2025 counts for sexual assault (+0.71%) and fraud (+0.48%) than for theft (+0.04%). Recent figures may therefore be less complete for some crime types, and year-over-year comparisons should be interpreted with caution. Multi-year indicators are expected to be less affected, but the impact has not been quantified at the community level.</li>
+      <li><b>Causes of change are unknown</b>: policing, the economy and population movement are all possible. “Improving” doesn't mean “a policy worked”.</li>
+      <li><b>Crime displacement</b>: tested with adjacent communities (boundary-based, 10 m tolerance, <span data-draw="param" data-key="adjacent_pairs" data-source="params">—</span>  pairs; sensitivity checks with tolerances from 1 to 30 metres gave nearly identical results). Under the community-level definition and comparison method used here, no clear pattern of worsening in adjacent communities was observed. This does not rule out crime displacement at other geographic scales or time periods. Approximately  <span data-draw="param" data-key="knn_mismatch_share" data-fmt="share" data-source="params">—</span>  of centroid-based nearest neighbors did not meet the boundary-based adjacency criterion, hence the switch to boundaries.</li>
+      <li><b>Regression to the mean</b>: communities that start unusually high or low tend to drift back toward the middle; three-year windows reduce this but don't remove it.</li>
+      <li><b>Low base</b>: in communities with very low crime, a small increase in counts looks like a large percentage. Read “worsening” alongside level.</li>
+      <li><b>Crime and prices</b>: the two are clearly related (low-crime communities usually have higher home values and rents), but both depend on many factors; which drives which, and with what lag, can't be determined from this data.</li>
+      <li><b>Fair housing</b>: this dashboard only describes public crime statistics, targets no group of people, and is not home-buying or investment advice.</li>
+      <li><b>Validation status</b>: the figures on this dashboard were calculated by AI in Python. Selected results have been independently recalculated from source data using a separate AI-assisted implementation, and the full calculation can be regenerated from the source files. Independent SQL reconciliation by the project owner is planned for v1.1.</li>
+    </ul>
+    </div>
+  </details>
+
+  <section class="cx-card" id="next-ideas">
+    <h2>Later versions</h2>
+    <p class="cx-note">See the project roadmap for the full plan. Principle: before adding a dimension, ask which user it helps make which decision, then choose the measure, grain and denominator.</p>
+    <ul class="cx-ideas">
+      <li><b>v1.1 Independent validation</b>: recalculate key figures independently in SQL, reconcile them with this dashboard, and record differences and causes.</li>
+      <li><b>v1.2 Data refresh and expansion</b>: full-year 2026 data; road safety (pedestrian and cyclist injuries, severe crashes); actual access to public transit; ZIP-level home value and rent indexes.</li>
+      <li><b>Later</b>: access to healthcare, multi-year trends and policing demand by district, a denominator for commercial locations (number of businesses).</li>
+      <li><b>Deliberately out of scope</b>: a composite neighborhood score (households differ in constraints and deal breakers), community-level school ratings (schools are assigned by address), causal analysis of crime vs prices or the justice system (hard to measure, costly to explain).</li>
+    </ul>
+  </section>
+  </section>
+
+
+
+  <p class="cx-note" id="about">Sources: “Crimes – 2001 to Present” export from the Chicago Police Department's CLEAR system via the City of Chicago Data Portal (downloaded October 29, 2026), covering January 1, 2024 to October 21, 2026. Community names follow the 77 official community area numbers. Year-over-year comparisons use only Jan 1–Oct 21 of each year so incomplete years don't distort them. The map excludes records without coordinates. The Home search and Investors tabs also use 2019–2025 incidents aggregated by community area (downloaded December 21, 2026) and CMAP Community Data Snapshots (downloaded December 20, 2026); the background columns use 2024–2025, the two complete years in the records above. Definitions are on the Method tab.</p>
+</div>
+
+<footer class="cx-foot">
+  <p><b>Chicago Crime Dashboard · version 1.0</b> (frozen December 27, 2026). Crime data: City of Chicago Data Portal, “Crimes – 2001 to Present”, covering January 1, 2024 to October 21, 2026 (downloaded October 29, 2026) and 2019–2025 aggregated by community area (downloaded December 21, 2026). Population, housing and boundaries: CMAP Community Data Snapshots (downloaded December 20, 2026) and the City of Chicago community area boundaries.</p>
+  <p>Figures were calculated in Python with AI assistance; the data files behind every chart are in this repository (<code>data/</code>). Charts drawn with D3 (ISC license).</p>
+</footer>
+</main>
+<script>
+  dash.calc('kpi', {
+    inputs: ['ytd'],
+    title: 'Same-period measures',
+    description: 'Incidents for Jan 1–Oct 21 of each year by type, with year-over-year change, % of incidents with an arrest and domestic share.',
+    fn: (ytd) => {
+      const m = {};
+      for (const r of ytd) {
+        const o = m[r.type] || (m[r.type] = { type: r.type });
+        o['n' + r.year] = Number(r.n);
+        o['a' + r.year] = Number(r.arrests);
+        o['d' + r.year] = Number(r.domestic);
+      }
+      return Object.values(m).map((o) => {
+        const n26 = o.n2026 || 0, n25 = o.n2025 || 0, n24 = o.n2024 || 0;
+        const ar26 = n26 ? (o.a2026 || 0) / n26 : null, ar25 = n25 ? (o.a2025 || 0) / n25 : null;
+        const ds26 = n26 ? (o.d2026 || 0) / n26 : null, ds25 = n25 ? (o.d2025 || 0) / n25 : null;
+        return {
+          type: o.type, n_2026: n26, n_2025: n25, n_2024: n24,
+          change: n25 ? n26 / n25 - 1 : null,
+          change_2024: n24 ? n26 / n24 - 1 : null,
+          arrest_rate: ar26, arrest_rate_2025: ar25,
+          arrest_change: ar26 != null && ar25 != null ? ar26 - ar25 : null,
+          domestic_share: ds26, domestic_share_2025: ds25,
+          domestic_change: ds26 != null && ds25 != null ? ds26 - ds25 : null,
+        };
+      });
+    },
+  });
+
+  window.cx = (() => {
+    const CN = {
+      'ALL': 'All types', 'THEFT': 'Theft', 'BATTERY': 'Battery', 'CRIMINAL DAMAGE': 'Criminal damage', 'ASSAULT': 'Assault',
+      'MOTOR VEHICLE THEFT': 'Motor vehicle theft', 'OTHER OFFENSE': 'Other offense', 'DECEPTIVE PRACTICE': 'Deceptive practice', 'BURGLARY': 'Burglary',
+      'ROBBERY': 'Robbery', 'NARCOTICS': 'Narcotics', 'WEAPONS VIOLATION': 'Weapons violation', 'CRIMINAL TRESPASS': 'Criminal trespass',
+      'CRIMINAL SEXUAL ASSAULT': 'Criminal sexual assault', 'OFFENSE INVOLVING CHILDREN': 'Offense involving children', 'SEX OFFENSE': 'Sex offense',
+      'PUBLIC PEACE VIOLATION': 'Public peace violation', 'INTERFERENCE WITH PUBLIC OFFICER': 'Interference with public officer', 'HOMICIDE': 'Homicide',
+      'ARSON': 'Arson', 'STALKING': 'Stalking', 'PROSTITUTION': 'Prostitution', 'INTIMIDATION': 'Intimidation',
+      'LIQUOR LAW VIOLATION': 'Liquor law violation', 'KIDNAPPING': 'Kidnapping', 'CONCEALED CARRY LICENSE VIOLATION': 'Concealed carry license violation',
+      'GAMBLING': 'Gambling', 'OBSCENITY': 'Obscenity', 'PUBLIC INDECENCY': 'Public indecency', 'HUMAN TRAFFICKING': 'Human trafficking',
+      'NON-CRIMINAL': 'Non-criminal', 'OTHER NARCOTIC VIOLATION': 'Other narcotic violation', 'RITUALISM': 'Ritualism',
+    };
+    const fmtN = d3.format(',');
+    const fmtP = d3.format('.1%');
+    const sel = () => dash.params().type || 'ALL';
+    // Rounding happens once, here, at display time; a value that rounds to zero gets no sign.
+    const pct = (v) => { if (v == null) return '—'; const t = fmtP(Math.abs(v)); return (t === fmtP(0) ? '' : v > 0 ? '+' : '−') + t; };
+    const fz = (v, d) => { const t = Math.abs(v).toFixed(d); return (Number(t) === 0 ? '' : v < 0 ? '-' : '') + t; };
+    const pp = (v) => { if (v == null) return '—'; const t = d3.format('.1f')(Math.abs(v * 100)); return (Number(t) === 0 ? '' : v > 0 ? '+' : '−') + t + '  pts'; };
+    const fail = (el) => { const d = document.createElement('div'); d.className = 'cx-fail'; d.textContent = 'Failed to load'; el.replaceChildren(d); };
+    const state = (el, ids) => {
+      for (const id of ids) {
+        const s = dash.data(id).status;
+        if (s === 'error' || s === 'connect' || s === 'declined' || s === 'missing') { el.classList.remove('dash-skeleton'); fail(el); return false; }
+        if (s !== 'ok') { el.classList.add('dash-skeleton'); el.replaceChildren(); return false; }
+      }
+      el.classList.remove('dash-skeleton');
+      return true;
+    };
+    const tip = (el) => {
+      let t = el.querySelector(':scope > .cx-tip');
+      if (!t) { t = document.createElement('div'); t.className = 'cx-tip'; t.hidden = true; el.appendChild(t); }
+      return {
+        show(event, head, lines) {
+          const h = document.createElement('div'); h.className = 'cx-tip-h'; h.textContent = head;
+          t.replaceChildren(h, ...lines.map((l) => { const d = document.createElement('div'); d.textContent = l; return d; }));
+          t.hidden = false;
+          const box = el.getBoundingClientRect();
+          let x = event.clientX - box.left + 12, y = event.clientY - box.top + 12;
+          const w = t.offsetWidth, hh = t.offsetHeight;
+          if (x + w > box.width) x = Math.max(0, event.clientX - box.left - w - 12);
+          if (y + hh > box.height) y = Math.max(0, event.clientY - box.top - hh - 12);
+          t.style.left = x + 'px'; t.style.top = y + 'px';
+        },
+        hide() { t.hidden = true; },
+      };
+    };
+    const measure = (svg, str, cls) => {
+      const t = svg.append('text').attr('class', cls || '').style('font-size', 'var(--cds-font-size-caption)').text(str);
+      const w = t.node().getComputedTextLength(); t.remove(); return w;
+    };
+    const kpiRow = () => { const k = dash.data('kpi'); return k.status === 'ok' ? k.data.find((r) => r.type === sel()) : null; };
+    const label = (t) => (CN[t] ? CN[t] : t);
+    return { CN, fmtN, fmtP, pct, pp, fz, sel, fail, state, tip, measure, kpiRow, label };
+  })();
+</script>
+
+<script>
+  // Filter control and the button that clears it.
+  dash.draw('type-select', (s) => {
+    const g = dash.data('ytd');
+    const types = [];
+    if (g.status === 'ok') {
+      const n = {};
+      for (const r of g.data) if (String(r.year) === '2026') n[r.type] = Number(r.n);
+      for (const r of g.data) if (!(r.type in n)) n[r.type] = 0;
+      types.push(...Object.keys(n).filter((t) => t !== 'ALL').sort((a, b) => n[b] - n[a]));
+    }
+    s.replaceChildren(new Option('All types', 'ALL'), ...types.map((t) => new Option(cx.CN[t] || t, t)));
+    s.value = cx.sel();
+    s.onchange = () => dash.setParams({ type: s.value });
+  });
+  for (const b of document.querySelectorAll('#cx-clear')) b.addEventListener('click', () => dash.setParams({ type: 'ALL' }));
+  dash.onData(() => {
+    for (const b of document.querySelectorAll('#cx-clear')) b.hidden = cx.sel() === 'ALL';
+  });
+
+  // Headline numbers: each one a single cell of the kpi calc for the chosen type.
+  const cell = (el, field, text, cls) => {
+    const r = cx.kpiRow();
+    if (!r) { el.textContent = '—'; return; }
+    const s = document.createElement('span');
+    s.dataset.source = 'kpi'; s.dataset.field = field; s.dataset.where = 'type=' + encodeURIComponent(r.type);
+    s.textContent = text(r[field]);
+    if (cls) s.className = cls(r[field]);
+    el.replaceChildren(s);
+  };
+  const good = (v) => (v == null || v === 0 ? '' : v < 0 ? 'cx-good' : 'cx-badc');
+  dash.draw('k-n', (el) => cell(el, 'n_2026', cx.fmtN));
+  dash.draw('k-n2', (el) => cell(el, 'n_2026', cx.fmtN));
+  dash.draw('k-n25', (el) => cell(el, 'n_2025', cx.fmtN));
+  dash.draw('k-delta', (el) => cell(el, 'change', cx.pct, good));
+  dash.draw('k-delta-abs', (el) => cell(el, 'change', (v) => (v == null ? '—' : cx.fmtP(Math.abs(v)))));
+  dash.draw('k-delta24', (el) => cell(el, 'change_2024', cx.pct, good));
+  dash.draw('k-arrest', (el) => cell(el, 'arrest_rate', (v) => (v == null ? '—' : cx.fmtP(v))));
+  dash.draw('k-arrest-2', (el) => cell(el, 'arrest_rate', (v) => (v == null ? '—' : cx.fmtP(v))));
+  dash.draw('k-arrest-d', (el) => cell(el, 'arrest_change', cx.pp, (v) => (v == null || v === 0 ? '' : v > 0 ? 'cx-good' : 'cx-badc')));
+  dash.draw('k-dom', (el) => cell(el, 'domestic_share', (v) => (v == null ? '—' : cx.fmtP(v))));
+  dash.draw('k-dom-d', (el) => cell(el, 'domestic_change', cx.pp));
+  dash.draw('k-dir', (el) => {
+    const r = cx.kpiRow();
+    el.textContent = !r || r.change == null ? '—' : r.change < 0 ? 'down' : r.change > 0 ? 'up' : 'unchanged';
+  });
+  dash.draw('picked', (el) => {
+    const t = el.dataset.type || cx.sel();
+    el.textContent = t === 'ALL' ? '' : ' ' + cx.label(t).toLowerCase();
+  });
+  dash.draw('sw-a', (el) => { el.style.background = dash.colors[0]; });
+</script>
+
+<script>
+  // Monthly bars.
+  dash.draw('monthly', (el) => {
+    if (!cx.state(el, ['monthly'])) return;
+    const t = el.dataset.type || cx.sel();
+    const rows = dash.data('monthly').data.filter((r) => r.type === t)
+      .map((r) => ({ month: r.month, date: new Date(r.month + '-01T00:00:00Z'), n: Number(r.n), arrests: Number(r.arrests) }))
+      .sort((a, b) => a.date - b.date);
+    const W = Math.max(280, el.clientWidth), H = 240;
+    const svg = d3.create('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`);
+    const y = d3.scaleLinear([0, d3.max(rows, (d) => d.n) || 1], [H - 28, 8]).nice();
+    const ticks = y.ticks(4);
+    el.replaceChildren(svg.node());
+    const left = Math.ceil(d3.max(ticks, (v) => cx.measure(svg, d3.format(',')(v)))) + 10;
+    const x = d3.scaleBand(rows.map((d) => d.month), [left, W - 4]).padding(0.2);
+    svg.append('g').selectAll('line').data(ticks).join('line')
+      .attr('x1', left).attr('x2', W - 4).attr('y1', (v) => y(v)).attr('y2', (v) => y(v))
+      .style('stroke', 'var(--cds-chart-grid)');
+    svg.append('g').selectAll('text').data(ticks).join('text')
+      .attr('x', left - 8).attr('y', (v) => y(v)).attr('dy', '0.32em').attr('text-anchor', 'end')
+      .style('font-size', 'var(--cds-font-size-caption)').style('fill', 'var(--color-fg-muted)').text((v) => d3.format(',')(v));
+    const last = rows.length ? rows[rows.length - 1].month : null;
+    const tp = cx.tip(el);
+    svg.append('g').selectAll('rect').data(rows).join('rect')
+      .attr('x', (d) => x(d.month)).attr('width', x.bandwidth())
+      .attr('y', (d) => y(d.n)).attr('height', (d) => Math.max(0, y(0) - y(d.n)))
+      .attr('rx', Math.min(3, x.bandwidth() / 2))
+      .style('fill', dash.colors[0]).style('opacity', (d) => (d.month === last && d.month === '2026-10' ? 0.4 : 1))
+      .on('mousemove', (event, d) => {
+        const [yy, mm] = d.month.split('-');
+        tp.show(event, `${Number(mm)}/${yy}${d.month === '2026-10' ? ' (to the 21st)' : ''}`,
+          [`${cx.fmtN(d.n)} incidents`, `With an arrest ${d.n ? cx.fmtP(d.arrests / d.n) : '—'}`]);
+      })
+      .on('mouseleave', () => tp.hide());
+    const narrow = W < 560;
+    const lab = rows.filter((d) => { const m = d.date.getUTCMonth(); return m === 0 || (!narrow && m % 3 === 0); });
+    svg.append('g').selectAll('text').data(lab).join('text')
+      .attr('x', (d) => x(d.month) + x.bandwidth() / 2).attr('y', H - 8).attr('text-anchor', 'middle')
+      .style('font-size', 'var(--cds-font-size-caption)')
+      .style('fill', (d) => (d.date.getUTCMonth() === 0 ? 'var(--color-fg)' : 'var(--color-fg-muted)'))
+      .text((d) => (d.date.getUTCMonth() === 0 ? String(d.date.getUTCFullYear()) : d3.utcFormat('%b')(d.date)));
+    svg.append('line').attr('x1', left).attr('x2', W - 4).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-axis)');
+  });
+
+  // Weekday x hour heatmap.
+  dash.draw('heat', (el) => {
+    if (!cx.state(el, ['heat'])) return;
+    const t = el.dataset.type || cx.sel();
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const rows = dash.data('heat').data.filter((r) => r.type === t).map((r) => ({ dow: Number(r.dow), hour: Number(r.hour), n: Number(r.n) }));
+    const W = Math.max(280, el.clientWidth);
+    const svg = d3.create('svg').attr('width', '100%');
+    el.replaceChildren(svg.node());
+    const left = Math.ceil(d3.max(days, (s) => cx.measure(svg, s))) + 8, top = 18;
+    const cw = (W - left) / 24, ch = Math.max(16, Math.min(28, cw * 1.1));
+    const H = top + ch * 7 + 4;
+    svg.attr('viewBox', `0 0 ${W} ${H}`);
+    const max = d3.max(rows, (d) => d.n) || 1;
+    const op = d3.scaleSqrt([0, max], [0.04, 1]);
+    const tp = cx.tip(el);
+    svg.append('g').selectAll('rect').data(rows).join('rect')
+      .attr('x', (d) => left + d.hour * cw + 1).attr('y', (d) => top + d.dow * ch + 1)
+      .attr('width', Math.max(1, cw - 2)).attr('height', Math.max(1, ch - 2)).attr('rx', 2)
+      .style('fill', dash.colors[0]).style('fill-opacity', (d) => op(d.n))
+      .on('mousemove', (event, d) => tp.show(event, `${days[d.dow]} ${String(d.hour).padStart(2, '0')}:00–${String(d.hour + 1).padStart(2, '0')}:00`, [`${cx.fmtN(d.n)} incidents`]))
+      .on('mouseleave', () => tp.hide());
+    svg.append('g').selectAll('text').data(days).join('text')
+      .attr('x', left - 8).attr('y', (d, i) => top + i * ch + ch / 2).attr('dy', '0.32em').attr('text-anchor', 'end')
+      .style('font-size', 'var(--cds-font-size-caption)').style('fill', 'var(--color-fg-muted)').text((d) => d);
+    const hrs = cw < 16 ? [0, 6, 12, 18] : [0, 3, 6, 9, 12, 15, 18, 21];
+    svg.append('g').selectAll('text').data(hrs).join('text')
+      .attr('x', (h) => left + h * cw + cw / 2).attr('y', 12).attr('text-anchor', 'middle')
+      .style('font-size', 'var(--cds-font-size-caption)').style('fill', 'var(--color-fg-muted)').text((h) => h + ':00');
+  });
+
+  // Density grid map.
+  dash.draw('map', (el) => {
+    if (!cx.state(el, ['grid'])) return;
+    const t = el.dataset.type || cx.sel();
+    const all = dash.data('grid').data;
+    const lon = d3.extent(all, (r) => Number(r.lon)), lat = d3.extent(all, (r) => Number(r.lat));
+    const rows = all.filter((r) => r.type === t).map((r) => ({ lon: Number(r.lon), lat: Number(r.lat), n: Number(r.n) }));
+    const k = Math.cos((41.84 * Math.PI) / 180);
+    const spanX = (lon[1] - lon[0] + 0.01) * k, spanY = lat[1] - lat[0] + 0.0075;
+    const W = Math.max(260, el.clientWidth);
+    const s = Math.min(W / spanX, 520 / spanY);
+    const H = spanY * s, w = spanX * s, ox = (W - w) / 2;
+    const px = (v) => ox + (v - lon[0] + 0.005) * k * s, py = (v) => (lat[1] + 0.00375 - v) * s;
+    const svg = d3.create('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`);
+    el.replaceChildren(svg.node());
+    const max = d3.quantile(rows.map((d) => d.n).sort(d3.ascending), 0.99) || 1;
+    const op = d3.scaleSqrt([0, max], [0.08, 1]).clamp(true);
+    const cs = 0.01 * k * s, tp = cx.tip(el);
+    svg.append('g').selectAll('rect').data(rows).join('rect')
+      .attr('x', (d) => px(d.lon) - cs / 2).attr('y', (d) => py(d.lat) - (0.0075 * s) / 2)
+      .attr('width', Math.max(1, cs - 0.5)).attr('height', Math.max(1, 0.0075 * s - 0.5))
+      .style('fill', dash.colors[0]).style('fill-opacity', (d) => op(d.n))
+      .on('mousemove', (event, d) => tp.show(event, `${d.lat.toFixed(3)}°N, ${Math.abs(d.lon).toFixed(3)}°W`, [`${cx.fmtN(d.n)} incidents`]))
+      .on('mouseleave', () => tp.hide());
+  });
+</script>
+
+<script>
+  // Horizontal bar rows (districts and locations).
+  const barRows = window.cxBars = (el, items, opts) => {
+    const box = document.createElement('div'); box.className = 'cx-rows';
+    const max = d3.max(items, (d) => Math.max(d.v, d.ref || 0)) || 1;
+    for (const d of items) {
+      const row = document.createElement('div'); row.className = 'cx-row';
+      const l = document.createElement('span'); l.className = 'cx-row-label'; l.textContent = d.label; l.title = d.label;
+      const tr = document.createElement('div'); tr.className = 'cx-track';
+      const f = document.createElement('div'); f.className = 'cx-fill'; f.style.width = (d.v / max) * 100 + '%'; f.style.background = dash.colors[0];
+      tr.appendChild(f);
+      if (d.ref != null) { const r = document.createElement('div'); r.className = 'cx-ref'; r.style.left = `calc(${(d.ref / max) * 100}% - 1px)`; tr.appendChild(r); }
+      const v = document.createElement('span'); v.className = 'cx-row-val'; v.textContent = d.text;
+      if (d.cls) v.classList.add(d.cls);
+      row.append(l, tr, v);
+      box.appendChild(row);
+    }
+    el.replaceChildren(box);
+  };
+  const cxDistExtra = (d) => d === '31' || d === '61' || d === 31 || d === 61;
+  const cxDistLabel = (d) => (cxDistExtra(d) ? 'Additional code ' : 'District ') + d;
+  dash.draw('district-insight', (el) => {
+    if (cx.sel() !== 'ALL') { el.hidden = true; el.replaceChildren(); return; }
+    const src = dash.data('district');
+    if (src.status !== 'ok') { el.hidden = true; return; }
+    const rows = src.data.filter((r) => r.type === 'ALL' && !cxDistExtra(r.district))
+      .map((r) => ({ d: r.district, v: Number(r.n_2026), ref: Number(r.n_2025) }));
+    if (!rows.length) { el.hidden = true; return; }
+    const top = rows.reduce((a, b) => (b.v > a.v ? b : a));
+    const grow = rows.filter((r) => r.ref > 0).reduce((a, b) => (b.v / b.ref > a.v / a.ref ? b : a));
+    const g = grow.v / grow.ref - 1;
+    const b = (t) => { const x = document.createElement('b'); x.textContent = t; return x; };
+    el.hidden = false;
+    el.replaceChildren('All crime types: ', b('District ' + top.d), ' recorded the most incidents (' + cx.fmtN(top.v) + '), while ',
+      b('District ' + grow.d), ' had the largest percentage ' + (g >= 0 ? 'increase' : 'change') + ' among the 22 geographic districts (' + cx.pct(g) + '). Overall volume and change may raise different follow-up questions.');
+  });
+  dash.draw('district', (el) => {
+    if (!cx.state(el, ['district'])) return;
+    const t = el.dataset.type || cx.sel();
+    const rows = dash.data('district').data.filter((r) => r.type === t)
+      .map((r) => ({ d: r.district, v: Number(r.n_2026), ref: Number(r.n_2025) }))
+      .sort((a, b) => b.v - a.v);
+    barRows(el, rows.map((r) => {
+      const ch = r.ref ? r.v / r.ref - 1 : null;
+      return { label: cxDistLabel(r.d), v: r.v, ref: r.ref, text: cx.fmtN(r.v) + '  ' + cx.pct(ch), cls: ch == null || ch === 0 ? '' : ch < 0 ? 'cx-good' : 'cx-badc' };
+    }));
+  });
+  dash.draw('location', (el) => {
+    if (!cx.state(el, ['location'])) return;
+    const t = el.dataset.type || cx.sel();
+    const rows = dash.data('location').data.filter((r) => r.type === t)
+      .map((r) => ({ loc: r.location, v: Number(r.n), a: Number(r.arrests) }))
+      .sort((a, b) => b.v - a.v).slice(0, 10);
+    barRows(el, rows.map((r) => ({ label: r.loc, v: r.v, text: cx.fmtN(r.v) + ' · ' + (r.v ? cx.fmtP(r.a / r.v) : '—') })));
+  });
+</script>
+
+<script>
+  // Type comparison table.
+  window.cxSort = { key: 'n_2026', dir: -1 };
+  for (const b of document.querySelectorAll('#type-table th button')) {
+    b.addEventListener('click', () => {
+      const k = b.dataset.sort;
+      cxSort.dir = cxSort.key === k ? -cxSort.dir : k === 'type' ? 1 : -1;
+      cxSort.key = k;
+      for (const th of document.querySelectorAll('#type-table th')) th.removeAttribute('aria-sort');
+      b.parentElement.setAttribute('aria-sort', cxSort.dir > 0 ? 'ascending' : 'descending');
+      dash.draw('table-body');
+    });
+  }
+  for (const tb of document.querySelectorAll('#type-table')) {
+    tb.addEventListener('click', (event) => {
+      const row = event.target.closest('tbody tr[data-key]');
+      if (row) dash.setParams({ type: cx.sel() === row.dataset.key ? 'ALL' : row.dataset.key });
+    });
+  }
+  for (const th of document.querySelectorAll('#type-table th[data-field="n_2026"]')) th.setAttribute('aria-sort', 'descending');
+  dash.draw('table-body', (tbody) => {
+    const k = dash.data('kpi');
+    if (k.status !== 'ok') { tbody.replaceChildren(); return; }
+    const rows = k.data.filter((r) => r.type !== 'ALL' && (r.n_2026 > 0 || r.n_2025 > 0));
+    const { key, dir } = cxSort;
+    rows.sort((a, b) => {
+      const x = a[key], y = b[key];
+      if (key === 'type') return dir * String(x).localeCompare(String(y));
+      if (x == null) return 1; if (y == null) return -1;
+      return dir * (x - y);
+    });
+    const max = d3.max(rows, (r) => r.n_2026) || 1;
+    const picked = cx.sel();
+    tbody.replaceChildren(...rows.map((r) => {
+      const tr = document.createElement('tr');
+      tr.dataset.key = r.type;
+      if (r.type === picked) tr.className = 'cx-on';
+      const td = (txt, cls) => { const c = document.createElement('td'); c.textContent = txt; if (cls) c.className = cls; return c; };
+      const name = document.createElement('td');
+      name.textContent = cx.CN[r.type] || r.type; name.title = r.type;
+      const nc = document.createElement('td');
+      const bar = document.createElement('span'); bar.className = 'cx-cellbar'; bar.style.width = Math.max(1, (r.n_2026 / max) * 60) + 'px'; bar.style.background = dash.colors[0];
+      nc.append(bar, document.createTextNode(cx.fmtN(r.n_2026)));
+      const ch = td(cx.pct(r.change), r.change == null || r.change === 0 ? '' : r.change < 0 ? 'cx-good' : 'cx-badc');
+      tr.append(name, nc, td(cx.fmtN(r.n_2025), 'cx-hide-narrow'), ch, td(r.arrest_rate == null ? '—' : cx.fmtP(r.arrest_rate)), td(r.domestic_share == null ? '—' : cx.fmtP(r.domestic_share), 'cx-hide-narrow'));
+      return tr;
+    }));
+  });
+</script>
+
+<script>
+  dash.calc('dom_mix', {
+    inputs: ['ytd'],
+    title: 'Domestic-related incidents by crime type',
+    description: 'Domestic-related incidents by type, Jan 1–Oct 21, 2026, divided by all domestic-related incidents; types beyond the top 8 are combined as Other.',
+    fn: (ytd) => {
+      const rows = ytd.filter((r) => String(r.year) === '2026');
+      const all = rows.find((r) => r.type === 'ALL');
+      const total = all ? Number(all.domestic) : 0;
+      const items = rows.filter((r) => r.type !== 'ALL').map((r) => ({ type: r.type, domestic: Number(r.domestic) }))
+        .filter((r) => r.domestic > 0).sort((a, b) => b.domestic - a.domestic);
+      const top = items.slice(0, 8);
+      const rest = items.slice(8).reduce((s, r) => s + r.domestic, 0);
+      if (rest) top.push({ type: 'OTHER TYPES', domestic: rest });
+      return top.map((r) => ({ type: r.type, domestic: r.domestic, share: total ? r.domestic / total : null }));
+    },
+  });
+  dash.draw('dommix', (el) => {
+    const g = dash.data('dom_mix');
+    if (g.status !== 'ok') { if (dash.data('ytd').status === 'error') cx.fail(el); else { el.classList.add('dash-skeleton'); el.replaceChildren(); } return; }
+    el.classList.remove('dash-skeleton');
+    const picked = cx.sel();
+    const max = d3.max(g.data, (d) => d.share) || 1;
+    const box = document.createElement('div'); box.className = 'cx-rows';
+    for (const d of g.data) {
+      const row = document.createElement('div'); row.className = 'cx-row';
+      const l = document.createElement('span'); l.className = 'cx-row-label';
+      l.textContent = d.type === 'OTHER TYPES' ? 'Other types combined' : cx.label(d.type); l.title = d.type;
+      const tr = document.createElement('div'); tr.className = 'cx-track';
+      const f = document.createElement('div'); f.className = 'cx-fill'; f.style.width = (d.share / max) * 100 + '%';
+      f.style.background = picked === 'ALL' || picked === d.type ? dash.colors[0] : 'var(--cds-chart-muted)';
+      tr.appendChild(f);
+      const v = document.createElement('span'); v.className = 'cx-row-val'; v.textContent = cx.fmtN(d.domestic) + ' · ' + cx.fmtP(d.share);
+      row.append(l, tr, v); box.appendChild(row);
+    }
+    el.replaceChildren(box);
+  });
+
+</script>
+
+<script>
+  // Role tabs.
+  const cxTabs = ['overview', 'home', 'invest', 'shop', 'police', 'method'];
+  const cxShow = (id) => {
+    for (const sec of document.querySelectorAll('[data-tab]')) sec.hidden = sec.dataset.tab !== id;
+    for (const b of document.querySelectorAll('[data-tab-btn]')) b.setAttribute('aria-selected', String(b.dataset.tabBtn === id));
+  };
+  for (const b of document.querySelectorAll('[data-tab-btn]')) b.addEventListener('click', () => { cxShow(b.dataset.tabBtn); dash.setLink(b.dataset.tabBtn); });
+  const cxStart = location.hash.slice(1);
+  if (cxTabs.includes(cxStart)) cxShow(cxStart);
+
+</script>
+
+<script>
+  // Stage 1 per-capita analysis: rules, calcs and drawings for the home and invest tabs.
+  window.CXR = { rel: 0.10, z: 2, small: 10000 };
+  const cxLabel = (rel, z) => (rel <= -CXR.rel && z < -CXR.z ? 'improving' : rel >= CXR.rel && z > CXR.z ? 'worsening' : 'none');
+  const cxLabelCN = { improving: 'Improving', worsening: 'Worsening', none: 'No clear change' };
+  const cxLabelCls = { improving: 'cx-good', worsening: 'cx-badc', none: '' };
+
+  dash.calc('trend_calc', {
+    inputs: ['trend', 'housing', 'extra'],
+    title: 'Community three-year trend classification',
+    description: 'Each community\'s three-year change relative to the citywide trend (2023–25 vs 2019–21), classed as improving, worsening or no clear change using “relative change of at least 10% and absolute z-value above 2”; classified once with the adjusted z-value and once with the Poisson-only z-value.',
+    fn: (trend, housing, extra) => {
+      const hz = new Map(housing.map((h) => [String(h.GEOID), h]));
+      const ez = new Map(extra.map((e) => [String(e.GEOID), e]));
+      return trend.map((r) => {
+      const h = hz.get(String(r.GEOID)) || {};
+      const e = ez.get(String(r.GEOID)) || {};
+      const rel = Number(r.rel_change), za = Number(r.z_adjusted), zp = Number(r.z_poisson), pop = Number(r.pop_2025);
+      return {
+        GEOID: String(r.GEOID), name: r.name, pop_2025: pop, small: pop < CXR.small,
+        violent_3yr: Number(r.violent_3yr), violent_rate: Number(r.violent_rate), violent_rate_early: Number(r.violent_rate_early),
+        property_rate: Number(r.property_rate), rel_change: rel, z_adjusted: za, z_poisson: zp,
+        neighbor_rel_change: r.neighbor_rel_change === '' || r.neighbor_rel_change == null ? null : Number(r.neighbor_rel_change),
+        label_adj: cxLabel(rel, za), label_poisson: cxLabel(rel, zp),
+        med_home_value: h.med_home_value == null ? null : Number(h.med_home_value),
+        med_rent: h.med_rent == null ? null : Number(h.med_rent),
+        owner_share: h.owner_share == null ? null : Number(h.owner_share),
+        vacancy_rate: h.vacancy_rate == null ? null : Number(h.vacancy_rate),
+        simple_nondom_rate: e.simple_nondom_rate == null ? null : Number(e.simple_nondom_rate),
+        res_burglary_rate_hu: e.res_burglary_rate_hu == null ? null : Number(e.res_burglary_rate_hu),
+        com_burglary_share: e.com_burglary_share == null ? null : Number(e.com_burglary_share),
+      };
+    });
+    },
+  });
+
+  dash.calc('trend_summary', {
+    inputs: ['trend_calc'],
+    title: 'Classification counts under the two z-values',
+    description: 'Counts of improving, worsening and no-clear-change communities under the adjusted and the Poisson-only z-value.',
+    fn: (rows) => ['adjusted', 'poisson'].map((m) => {
+      const k = m === 'adjusted' ? 'label_adj' : 'label_poisson';
+      const c = { method: m, improving: 0, worsening: 0, none: 0 };
+      for (const r of rows) c[r[k]] += 1;
+      return c;
+    }),
+  });
+
+  for (const [id, txt] of [['rule-rel', () => d3.format('.0%')(CXR.rel)], ['rule-z', () => String(CXR.z)], ['rule-small', () => d3.format(',')(CXR.small) + ' people']]) {
+    dash.draw(id, (el) => { el.textContent = txt(); });
+  }
+
+  dash.draw('sum-cell', (el) => {
+    const g = dash.data('trend_summary');
+    if (g.status !== 'ok') { el.textContent = '—'; return; }
+    const row = g.data.find((r) => r.method === el.dataset.method);
+    el.textContent = row ? String(row[el.dataset.col]) : '—';
+  });
+
+  dash.draw('param', (el) => {
+    const g = dash.data('params');
+    if (g.status !== 'ok') { el.textContent = '—'; return; }
+    const row = g.data.find((r) => r.metric === el.dataset.key);
+    if (!row) { el.textContent = '—'; return; }
+    const v = Number(row.value), f = el.dataset.fmt;
+    el.textContent = f === 'pct' ? cx.pct(v) : f === 'int' ? cx.fmtN(v) : f === 'share' ? d3.format('.0%')(v) : f === '2' ? d3.format('.2f')(v) : f === '3' ? d3.format('.3f')(v) : String(v);
+  });
+
+  const cxTrendRows = (el) => (cx.state(el, ['trend', 'housing', 'extra', 'trend_calc']) ? dash.data('trend_calc').data : null);
+  const cxMoney = (v) => (v == null ? '—' : '$' + d3.format(',')(Math.round(v)));
+  const cxK = (v) => (v == null ? '—' : '$' + d3.format(',')(Math.round(v / 1000)) + 'k');
+  const cxHousing = (r) => `Median home value ${cxK(r.med_home_value)} · median rent ${cxMoney(r.med_rent)} (ACS background)`;
+  const cxRateFmt = d3.format('.2f');
+
+  dash.draw('pc-quadrant', (el) => {
+    const rows0 = cxTrendRows(el); if (!rows0) return;
+    const rows = rows0.filter((r) => r.violent_rate > 0);
+    const W = Math.max(280, el.clientWidth), H = 360;
+    const svg = d3.create('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`);
+    el.replaceChildren(svg.node());
+    const yMax = Math.min(0.9, Math.max(0.3, d3.max(rows, (r) => Math.abs(r.rel_change))));
+    const y = d3.scaleLinear([-yMax, yMax], [H - 30, 12]).nice();
+    const yt = y.ticks(6);
+    const left = Math.ceil(d3.max(yt, (v) => cx.measure(svg, v === 0 ? '0%' : cx.pct(v)))) + 10;
+    const x = d3.scaleLog(d3.extent(rows, (r) => r.violent_rate), [left + 8, W - 12]).nice();
+    const xt = x.ticks(W < 500 ? 4 : 8).filter((v) => [1, 2, 5].includes(Number(String(v).replace(/^0\.0*/, '')[0])));
+    const medX = d3.median(rows, (r) => r.violent_rate);
+    svg.append('g').selectAll('line').data(yt).join('line').attr('x1', left).attr('x2', W - 12).attr('y1', (v) => y(v)).attr('y2', (v) => y(v)).style('stroke', 'var(--cds-chart-grid)');
+    svg.append('g').selectAll('text').data(yt).join('text').attr('x', left - 8).attr('y', (v) => y(v)).attr('dy', '0.32em').attr('text-anchor', 'end')
+      .style('font-size', 'var(--cds-font-size-caption)').style('fill', 'var(--color-fg-muted)').text((v) => (v === 0 ? '0%' : cx.pct(v)));
+    svg.append('g').selectAll('text').data(xt).join('text').attr('x', (v) => x(v)).attr('y', H - 8).attr('text-anchor', 'middle')
+      .style('font-size', 'var(--cds-font-size-caption)').style('fill', 'var(--color-fg-muted)').text((v) => String(v));
+    // Bands for the 10% threshold.
+    svg.append('rect').attr('x', left).attr('width', W - 12 - left).attr('y', y(CXR.rel)).attr('height', y(-CXR.rel) - y(CXR.rel)).style('fill', 'var(--cds-chart-grid)').style('opacity', 0.5);
+    svg.append('line').attr('x1', left).attr('x2', W - 12).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3');
+    svg.append('line').attr('x1', x(medX)).attr('x2', x(medX)).attr('y1', 12).attr('y2', H - 30).style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3');
+    const col = { improving: 'var(--color-ok)', worsening: 'var(--color-bad)', none: 'var(--cds-chart-muted)' };
+    const tp = cx.tip(el);
+    const cy = (r) => y(Math.max(y.domain()[0], Math.min(y.domain()[1], r.rel_change)));
+    svg.append('g').selectAll('circle').data(rows.slice().sort((a, b) => b.pop_2025 - a.pop_2025)).join('circle')
+      .attr('cx', (r) => x(r.violent_rate)).attr('cy', cy).attr('r', 5.5)
+      .style('fill', (r) => (r.small ? 'var(--color-panel)' : col[r.label_adj])).style('fill-opacity', (r) => (r.small ? 1 : 0.8))
+      .style('stroke', (r) => (r.small ? col[r.label_adj] === col.none ? 'var(--color-fg-muted)' : col[r.label_adj] : 'var(--color-panel)'))
+      .style('stroke-width', (r) => (r.small ? 1.75 : 1))
+      .on('mousemove', (event, r) => tp.show(event, r.name, [
+        `Serious violent ${cxRateFmt(r.violent_rate)} / 1,000 / yr (2019–21: ${cxRateFmt(r.violent_rate_early)})`,
+        `Simple assault & battery (non-domestic) ${r.simple_nondom_rate == null ? '—' : cxRateFmt(r.simple_nondom_rate)} / 1,000 · burglary at residential locations ${r.res_burglary_rate_hu == null ? '—' : cxRateFmt(r.res_burglary_rate_hu)} / 1,000 units (2024–25 annual average)`,
+        `vs citywide trend ${cx.pct(r.rel_change)} · trend classification: ${cxLabelCN[r.label_adj]}`,
+        `z-value adjusted ${cx.fz(r.z_adjusted, 1)} · Poisson ${cx.fz(r.z_poisson, 1)}`,
+        `Population ${cx.fmtN(r.pop_2025)}${r.small ? ' (small population — interpret with caution)' : ''}`,
+        cxHousing(r)]))
+      .on('mouseleave', () => tp.hide());
+    const corner = (tx, ty, anchor, str) => svg.append('text').attr('x', tx).attr('y', ty).attr('text-anchor', anchor)
+      .style('font-size', 'var(--cds-font-size-caption)').style('fill', 'var(--color-fg-muted)').text(str);
+    corner(left + 8, H - 36, 'start', 'Low · improving');
+    corner(left + 8, 24, 'start', 'Low · worsening');
+    corner(W - 12, 24, 'end', 'High · worsening');
+    corner(W - 12, H - 36, 'end', 'High · improving');
+  });
+
+  const cxTrendBars = (el, items, opt) => {
+    if (!items.length) { const d = document.createElement('p'); d.className = 'cx-note'; d.textContent = 'No communities match.'; el.replaceChildren(d); return; }
+    const box = document.createElement('div'); box.className = 'cx-rows';
+    const ext = opt.ext;
+    for (const it of items) {
+      const row = document.createElement('div'); row.className = 'cx-row';
+      const l = document.createElement('span'); l.className = 'cx-row-label'; l.textContent = it.label + (it.small ? ' *' : ''); l.title = it.label + (it.small ? ' (population under  ' + cx.fmtN(CXR.small) + ')' : '') + (it.extra ? '\n' + it.extra : '');
+      const tr = document.createElement('div'); tr.className = 'cx-track';
+      const f = document.createElement('div'); f.className = 'cx-fill';
+      f.style.width = Math.max(1, (Math.abs(it.v) / ext) * 100) + '%'; f.style.background = it.color;
+      tr.appendChild(f);
+      if (it.ref != null) { const rf = document.createElement('div'); rf.className = 'cx-ref'; rf.style.left = `calc(${Math.min(100, (Math.max(0, it.ref) / ext) * 100)}% - 1px)`; tr.appendChild(rf); }
+      const v = document.createElement('span'); v.className = 'cx-row-val'; const vm = document.createElement('span'); vm.className = it.cls || ''; vm.textContent = it.text; v.appendChild(vm);
+      if (it.sub) { const vs = document.createElement('span'); vs.className = 'cx-row-sub'; vs.textContent = it.sub; v.appendChild(vs); }
+      row.append(l, tr, v); box.appendChild(row);
+    }
+    const foot = document.createElement('p'); foot.className = 'cx-note'; foot.textContent = opt.foot || '';
+    el.replaceChildren(box, ...(opt.foot ? [foot] : []));
+  };
+
+  dash.draw('pc-calm', (el) => {
+    const rows = cxTrendRows(el); if (!rows) return;
+    const sorted = rows.slice().sort((a, b) => a.violent_rate - b.violent_rate);
+    // Business rule: the top-15 cut and ties are judged at the displayed two decimals (values are kept at full precision).
+    const r2 = (v) => Number(cxRateFmt(v));
+    const cut = sorted.length >= 15 ? r2(sorted[14].violent_rate) : Infinity;
+    const top = sorted.filter((r) => r2(r.violent_rate) <= cut);
+    const ext = d3.max(top, (r) => r.violent_rate) || 1;
+    cxTrendBars(el, top.map((r) => ({ label: r.name, small: r.small, v: r.violent_rate, color: dash.colors[0], extra: cxHousing(r),
+      text: cxRateFmt(r.violent_rate) + ' · ' + cxLabelCN[r.label_adj], cls: cxLabelCls[r.label_adj] })),
+    { ext, foot: top.some((r) => r.small) ? '* Population under  ' + cx.fmtN(CXR.small) + '; interpret with caution.' : '' });
+  });
+
+  const cxMover = (el, kind) => {
+    const rows = cxTrendRows(el); if (!rows) return;
+    const sel = rows.filter((r) => r.label_adj === kind).sort((a, b) => (kind === 'improving' ? a.rel_change - b.rel_change : b.rel_change - a.rel_change));
+    if (!sel.length) { const d = document.createElement('p'); d.className = 'cx-note'; d.textContent = 'No communities match.'; el.replaceChildren(d); return; }
+    const ext = d3.max(rows.filter((r) => r.label_adj !== 'none'), (r) => Math.abs(r.rel_change)) || 1;
+    const color = kind === 'improving' ? 'var(--color-ok)' : 'var(--color-bad)';
+    const span = (cls, txt, title) => { const e = document.createElement('span'); e.className = cls; e.textContent = txt; if (title) e.title = title; return e; };
+    const box = document.createElement('div'); box.className = 'cx-rows cx-movers';
+    const head = document.createElement('div'); head.className = 'cx-mrow cx-mhead';
+    head.append(span('', 'Community'), span('', ''), span('cx-mnum', 'Relative change'), span('cx-mnum', 'Current rate¹'), span('cx-mnum', 'Adjacent avg.²'));
+    box.appendChild(head);
+    for (const r of sel) {
+      const row = document.createElement('div'); row.className = 'cx-mrow';
+      const l = span('cx-row-label', r.name + (r.small ? ' *' : ''), r.name + (r.small ? ' (population under ' + cx.fmtN(CXR.small) + ')' : '') + '\n' + cxHousing(r));
+      const tr = document.createElement('div'); tr.className = 'cx-track';
+      const f = document.createElement('div'); f.className = 'cx-fill'; f.style.width = Math.max(1, (Math.abs(r.rel_change) / ext) * 100) + '%'; f.style.background = color;
+      tr.appendChild(f);
+      row.append(l, tr, span('cx-mnum ' + cxLabelCls[kind], cx.pct(r.rel_change)), span('cx-mnum', cxRateFmt(r.violent_rate)),
+        span('cx-mnum cx-row-sub', r.neighbor_rel_change == null ? '—' : cx.pct(r.neighbor_rel_change)));
+      box.appendChild(row);
+    }
+    const foot = document.createElement('p'); foot.className = 'cx-note';
+    foot.textContent = '¹ Serious violent crime per 1,000 residents per year, 2023–2025 (city: see the rolling chart below). ² Combined relative change of bordering communities (geometric mean); context only, not a classification.' + (sel.some((r) => r.small) ? ' * Population under ' + cx.fmtN(CXR.small) + '; interpret with caution.' : '');
+    el.replaceChildren(box, foot);
+  };
+  dash.draw('pc-improving', (el) => cxMover(el, 'improving'));
+  dash.draw('pc-worsening', (el) => cxMover(el, 'worsening'));
+
+  window.cxPc = { key: 'violent_rate', dir: 1, q: '' };
+  for (const inp of document.querySelectorAll('#cx-comm-q')) inp.addEventListener('input', () => { cxPc.q = inp.value.trim().toLowerCase(); dash.draw('pc-comm-body'); });
+  for (const b of document.querySelectorAll('#comm-table [data-csort]')) {
+    b.addEventListener('click', () => {
+      const k = b.dataset.csort;
+      cxPc.dir = cxPc.key === k ? -cxPc.dir : k === 'name' || k === 'violent_rate' || k === 'rel_change' ? 1 : -1;
+      cxPc.key = k;
+      for (const th of document.querySelectorAll('#comm-table th')) th.removeAttribute('aria-sort');
+      b.parentElement.setAttribute('aria-sort', cxPc.dir > 0 ? 'ascending' : 'descending');
+      dash.draw('pc-comm-body');
+    });
+  }
+  const cxOrder = { improving: 0, none: 1, worsening: 2 };
+  dash.draw('pc-comm-body', (tbody) => {
+    const g = dash.data('trend_calc');
+    if (g.status !== 'ok') { tbody.replaceChildren(); return; }
+    const { key, dir, q } = cxPc;
+    const val = (r) => (key === 'label_adj' || key === 'label_poisson' ? cxOrder[r[key]] : r[key]);
+    const rows = g.data.filter((r) => !q || r.name.toLowerCase().includes(q))
+      .sort((a, b) => (key === 'name' ? a.name.localeCompare(b.name) * dir : (val(a) - val(b)) * dir));
+    const td = (t, c) => { const e = document.createElement('td'); e.textContent = t; if (c) e.className = c; return e; };
+    tbody.replaceChildren(...rows.map((r) => {
+      const tr = document.createElement('tr'); tr.dataset.key = r.GEOID; tr.style.cursor = 'default';
+      const nm = td(r.name + (r.small ? ' *' : ''));
+      if (r.small) nm.title = 'Population under  ' + cx.fmtN(CXR.small) + '; interpret with caution';
+      tr.append(nm, td(cxRateFmt(r.violent_rate)), td(cxRateFmt(r.property_rate), 'cx-hide-narrow'),
+        td(cx.pct(r.rel_change), r.label_adj === 'improving' ? 'cx-good' : r.label_adj === 'worsening' ? 'cx-badc' : ''),
+        td(cxLabelCN[r.label_adj], cxLabelCls[r.label_adj]),
+        td(r.simple_nondom_rate == null ? '—' : cxRateFmt(r.simple_nondom_rate), 'cx-hide-narrow'),
+        td(r.res_burglary_rate_hu == null ? '—' : cxRateFmt(r.res_burglary_rate_hu), 'cx-hide-narrow'),
+        td(cxK(r.med_home_value), 'cx-hide-narrow'), td(cxMoney(r.med_rent), 'cx-hide-narrow'),
+        td(cx.fmtN(r.pop_2025), 'cx-hide-narrow'));
+      return tr;
+    }));
+  });
+
+  // Rolling three-year trend for one community against the city.
+  window.cxPick = { id: null };
+  dash.draw('comm-pick', (s) => {
+    const g = dash.data('trend');
+    if (g.status !== 'ok') return;
+    if (s.options.length) return;
+    const rows = g.data.map((r) => ({ id: String(r.GEOID), name: r.name })).sort((a, b) => a.name.localeCompare(b.name));
+    for (const r of rows) { const o = document.createElement('option'); o.value = r.id; o.textContent = r.name; s.appendChild(o); }
+    const def = rows.find((r) => r.name === 'Austin') || rows[0];
+    s.value = def.id; cxPick.id = def.id;
+    s.addEventListener('change', () => { cxPick.id = s.value; dash.draw('pc-rolling'); });
+    dash.draw('pc-rolling');
+  });
+  dash.draw('pc-rolling', (el) => {
+    if (!cx.state(el, ['rolling'])) return;
+    const all = dash.data('rolling').data.map((r) => ({ id: String(r.GEOID), name: r.name, end: Number(r.window_end), v: Number(r.violent_rate) }));
+    const id = cxPick.id || (all.find((r) => r.name === 'Austin') || all[0]).id;
+    const me = all.filter((r) => r.id === id).sort((a, b) => a.end - b.end);
+    const city = all.filter((r) => r.id === '0').sort((a, b) => a.end - b.end);
+    const W = Math.max(280, el.clientWidth), H = 240;
+    const svg = d3.create('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`);
+    el.replaceChildren(svg.node());
+    const y = d3.scaleLinear([0, d3.max([...me, ...city], (r) => r.v) * 1.1 || 1], [H - 28, 12]).nice();
+    const yt = y.ticks(5);
+    const left = Math.ceil(d3.max(yt, (v) => cx.measure(svg, String(v)))) + 10;
+    const ends = city.map((r) => r.end);
+    const x = d3.scalePoint(ends, [left + 30, W - 40]);
+    svg.append('g').selectAll('line').data(yt).join('line').attr('x1', left).attr('x2', W - 12).attr('y1', (v) => y(v)).attr('y2', (v) => y(v)).style('stroke', 'var(--cds-chart-grid)');
+    svg.append('g').selectAll('text').data(yt).join('text').attr('x', left - 8).attr('y', (v) => y(v)).attr('dy', '0.32em').attr('text-anchor', 'end')
+      .style('font-size', 'var(--cds-font-size-caption)').style('fill', 'var(--color-fg-muted)').text((v) => String(v));
+    svg.append('g').selectAll('text').data(ends).join('text').attr('x', (v) => x(v)).attr('y', H - 8).attr('text-anchor', 'middle')
+      .style('font-size', 'var(--cds-font-size-caption)').style('fill', 'var(--color-fg-muted)').text((v) => `${v - 2}–${String(v).slice(2)}`);
+    const line = d3.line().x((r) => x(r.end)).y((r) => y(r.v));
+    svg.append('path').attr('d', line(city)).style('fill', 'none').style('stroke', 'var(--cds-chart-reference)').style('stroke-width', 2).attr('stroke-dasharray', '5 4');
+    svg.append('path').attr('d', line(me)).style('fill', 'none').style('stroke', dash.colors[0]).style('stroke-width', 2.5);
+    const tp = cx.tip(el);
+    svg.append('g').selectAll('circle').data(me).join('circle').attr('cx', (r) => x(r.end)).attr('cy', (r) => y(r.v)).attr('r', 4).style('fill', dash.colors[0]);
+    svg.append('g').selectAll('circle').data(city).join('circle').attr('cx', (r) => x(r.end)).attr('cy', (r) => y(r.v)).attr('r', 3).style('fill', 'var(--cds-chart-reference)');
+    // Value labels on every point: five points per line are few enough to read directly.
+    const above = (r) => { const c = city.find((d) => d.end === r.end); return !c || r.v >= c.v; };
+    svg.append('g').selectAll('text').data(me.filter((r) => r !== me[me.length - 1])).join('text')
+      .attr('x', (r) => x(r.end)).attr('y', (r) => y(r.v) + (above(r) ? -9 : 15)).attr('text-anchor', 'middle')
+      .style('font-size', 'var(--cds-font-size-caption)').style('fill', 'var(--color-fg)').text((r) => cxRateFmt(r.v));
+    svg.append('g').selectAll('text').data(city.filter((r) => r !== city[city.length - 1])).join('text')
+      .attr('x', (r) => x(r.end)).attr('y', (r) => { const m0 = me.find((d) => d.end === r.end); return y(r.v) + (m0 && m0.v >= r.v ? 15 : -9); }).attr('text-anchor', 'middle')
+      .style('font-size', 'var(--cds-font-size-caption)').style('fill', 'var(--color-fg-muted)').text((r) => cxRateFmt(r.v));
+    // Wide invisible hover bands, so the tooltip does not need a precise hit on a small dot.
+    const step = ends.length > 1 ? x(ends[1]) - x(ends[0]) : W;
+    svg.append('g').selectAll('rect').data(me).join('rect')
+      .attr('x', (r) => x(r.end) - step / 2).attr('y', 12).attr('width', step).attr('height', H - 40).style('fill', 'transparent')
+      .on('mousemove', (event, r) => { const c = city.find((d) => d.end === r.end); const rel = c ? (r.v / c.v) : null;
+        tp.show(event, `${r.name} · ${r.end - 2}–${r.end}`, [`${cxRateFmt(r.v)} / 1,000 / yr`, `City ${c ? cxRateFmt(c.v) : '—'}`, rel ? `${rel.toFixed(2)} times the city` : '']); })
+      .on('mouseleave', () => tp.hide());
+    const lastMe = me[me.length - 1], lastC = city[city.length - 1];
+    if (lastMe) svg.append('text').attr('x', x(lastMe.end) + 8).attr('y', y(lastMe.v)).attr('dy', '0.32em').style('font-size', 'var(--cds-font-size-caption)').style('fill', 'var(--color-fg)').text(cxRateFmt(lastMe.v));
+    if (lastC) svg.append('text').attr('x', x(lastC.end) + 8).attr('y', y(lastC.v)).attr('dy', '0.32em').style('font-size', 'var(--cds-font-size-caption)').style('fill', 'var(--color-fg-muted)').text(cxRateFmt(lastC.v));
+  });
+</script>
+
+<script>
+  dash.draw('burg-share', (el) => {
+    const g = dash.data('burg_class');
+    if (g.status !== 'ok') { el.textContent = '—'; return; }
+    const tot = d3.sum(g.data, (r) => Number(r.n)); const c = g.data.find((r) => r.class === 'Commercial');
+    el.textContent = c && tot ? d3.format('.0%')(Number(c.n) / tot) : '—';
+  });
+  const cxPlaceCN = { 'RESTAURANT': 'Restaurant', 'COMMERCIAL / BUSINESS OFFICE': 'Commercial / business office', 'SMALL RETAIL STORE': 'Small retail store', 'CONVENIENCE STORE': 'Convenience store', 'BAR OR TAVERN': 'Bar or tavern', 'GROCERY FOOD STORE': 'Grocery store', 'TAVERN / LIQUOR STORE': 'Tavern / liquor store', 'DEPARTMENT STORE': 'Department store', 'WAREHOUSE': 'Warehouse', 'DRUG STORE': 'Drug store', 'HOTEL / MOTEL': 'Hotel / motel', 'CURRENCY EXCHANGE': 'Currency exchange' };
+  dash.draw('burg-comm', (el) => {
+    if (!cx.state(el, ['burg_comm', 'burg_class'])) return;
+    const cls = dash.data('burg_class').data.find((r) => r.class === 'Commercial');
+    const total = cls ? Number(cls.n) : null;
+    const rows = dash.data('burg_comm').data.map((r) => ({ p: r.place, n: Number(r.n) }));
+    const shown = d3.sum(rows, (r) => r.n);
+    if (total && total > shown) rows.push({ p: 'Other commercial locations', n: total - shown });
+    for (const r of rows) r.s = total ? r.n / total : null;
+    const ext = d3.max(rows, (r) => r.n) || 1;
+    const box = document.createElement('div'); box.className = 'cx-rows';
+    for (const r of rows) {
+      const row = document.createElement('div'); row.className = 'cx-row';
+      const l = document.createElement('span'); l.className = 'cx-row-label'; l.textContent = cxPlaceCN[r.p] || r.p; l.title = r.p;
+      const tr = document.createElement('div'); tr.className = 'cx-track';
+      const f = document.createElement('div'); f.className = 'cx-fill'; f.style.width = (r.n / ext * 100) + '%'; f.style.background = dash.colors[0];
+      tr.appendChild(f);
+      const v = document.createElement('span'); v.className = 'cx-row-val'; v.textContent = cx.fmtN(r.n) + ' (' + (r.s == null ? '—' : d3.format('.1%')(r.s)) + ')';
+      row.append(l, tr, v); box.appendChild(row);
+    }
+    el.replaceChildren(box);
+  });
+</script>
+
+<script>
+  dash.draw('ex-val', (el) => {
+    const g = dash.data('trend_calc');
+    if (g.status !== 'ok') { el.textContent = '—'; return; }
+    const name = decodeURIComponent((el.dataset.where || '').replace(/^name=/, ''));
+    const r = g.data.find((d) => d.name === name);
+    const v = r ? r[el.dataset.field] : null;
+    if (v == null || Number.isNaN(v)) { el.textContent = '—'; return; }
+    const f = el.dataset.fmt;
+    el.textContent = f === 'pct' ? cx.pct(v) : f === 'k' ? '$' + d3.format(',')(Math.round(v / 1000)) + 'k' : f === 'money' ? '$' + d3.format(',')(Math.round(v)) : f === 'z' ? 'z = ' + cx.fz(Number(v), 2) : d3.format('.2f')(v);
+  });
+</script>
+
+<script>
+  // One shared set of metric definitions. Each page's "Understanding the metrics" and the Method tab's
+  // key terms are generated from this list, so a definition is maintained in one place only.
+  // Numbers written here (10%, z > 2, 10,000 residents, windows) belong on the Data Refresh Checklist.
+  window.CX_METRICS = [
+    { id: 'reported', group: 'term', name: 'Reported incident', pages: ['overview', 'police'],
+      def: 'An incident recorded by the Chicago Police Department, dated by when it occurred. Unreported crime is not included; recorded counts are affected by reporting rates and patrol intensity, and recent counts can still be revised as late reports and corrections arrive.' },
+    { id: 'community_area', group: 'term', name: 'Community area', pages: ['home', 'invest'],
+      def: 'One of Chicago\'s 77 official community areas, the unit for all per-capita rates, rankings and trends. Boundaries have been essentially stable since 1980. “Neighborhood” is used for questions in plain language.' },
+    { id: 'police_district', group: 'term', name: 'Police district', pages: ['overview', 'police'],
+      def: '22 geographic police districts plus two additional district codes (31 and 61) that appear in the source data. Both are kept so totals reconcile; read them separately from the geographic districts.' },
+    { id: 'serious_violent', group: 'term', name: 'Serious violent crime', pages: ['home', 'invest'],
+      def: 'FBI codes 01A, 02, 03, 04A and 04B: homicide, criminal sexual assault, robbery, aggravated assault and aggravated battery. Excludes simple assault and simple battery; includes domestic-related incidents. This is the dashboard\'s display name for the FBI Part I violent offenses as published by the Chicago Police Department, not an official FBI metric name.' },
+    { id: 'property', group: 'term', name: 'Property crime', pages: ['home'],
+      def: 'FBI codes 05, 06, 07 and 09: burglary, theft, motor vehicle theft and arson.' },
+    { id: 'simple_ab', group: 'term', name: 'Simple assault & battery (excluding domestic incidents)', pages: ['home'],
+      def: 'FBI codes 08A and 08B, excluding incidents flagged as domestic-related. A non-domestic incident may still involve someone known to the victim or occur in a private setting.' },
+    { id: 'domestic', group: 'term', name: 'Domestic-related', pages: ['overview', 'home', 'police'],
+      def: 'A flag on each incident, not a crime type: incidents between spouses, partners, former partners, family members or people who live together. Domestic-related incidents remain relevant to community safety and policing; the Home search tab excludes them only from its simple assault & battery measure.' },
+    { id: 'burglary_res', group: 'term', name: 'Burglary at residential locations', pages: ['home'],
+      def: 'Burglary (FBI 05, unlawful entry into any structure) grouped by the recorded location of occurrence: apartments, residences, residential garages, porches and hallways, CHA apartments and yards. Shortened to “Residential burglary” in table headers.' },
+    { id: 'burglary_com', group: 'term', name: 'Burglary at commercial locations', pages: ['shop'],
+      def: 'Burglary incidents are classified as residential, commercial or other based on the recorded location. Commercial locations include restaurants, offices, retail stores, bars, grocery stores, warehouses, hotels and similar businesses (classified by how the location is used, not by who operates it); other covers places such as construction sites, non-residential parking, churches, schools and streets. Residential burglary is covered on the Home search tab.' },
+    { id: 'arrest', group: 'term', name: '% of incidents with an arrest', pages: ['overview', 'shop', 'police'],
+      def: 'Share of incidents where the source data records that an arrest was made. It counts incidents, not people arrested, and is not a clearance rate.' },
+    { id: 'heat', group: 'indicator', name: 'Day × hour heat map', pages: ['overview', 'shop', 'police'],
+      def: 'Citywide incident counts by day of week and hour, January 2024 to October 2026 combined. It shows timing patterns, not the risk at a particular location. The concentration at midnight may partly reflect the use of 00:00 when the exact time is unknown.' },
+    { id: 'per_res_inv', group: 'indicator', name: 'Per 1,000 residents per year', pages: ['invest'], method: false,
+      def: 'Reported incidents over a period divided by the sum of the annual population estimates for the same years, times 1,000. The trend comparison uses 2019–2021 and 2023–2025.' },
+    { id: 'per_res', group: 'indicator', name: 'Per 1,000 residents per year', pages: ['home'],
+      def: 'Annual incidents divided by resident population (ACS five-year estimates from CMAP), times 1,000. Serious violent and property crime use the 2023–2025 average; the background column uses the 2024–2025 average.' },
+    { id: 'per_hu', group: 'indicator', name: 'Per 1,000 housing units per year', pages: ['home'],
+      def: 'Annual burglaries at residential locations divided by the number of housing units, times 1,000; 2024–2025 average.' },
+    { id: 'windows', group: 'indicator', name: 'Three-year windows', pages: ['home', 'invest'],
+      def: 'The comparison uses two non-overlapping three-year periods, 2019–2021 and 2023–2025. The year 2022 is excluded from this comparison; the reason is explained on the Method tab.' },
+    { id: 'relative', group: 'indicator', name: 'Change relative to the citywide trend', pages: ['home', 'invest'],
+      def: 'Compares the community\'s rate in the later period with its earlier rate, relative to the same comparison citywide: (1 + community % change) ÷ (1 + citywide % change) − 1. For example, a community up 10% while the city is up 5% is 1.10 ÷ 1.05 − 1 ≈ +4.8%. A community\'s crime rate and its performance relative to Chicago overall can move in different directions.' },
+    { id: 'classes', group: 'indicator', name: 'Improving / Worsening / No clear change', pages: ['home', 'invest'],
+      def: 'Improving or Worsening requires a change relative to the citywide trend of at least 10% and an adjusted z-value above 2 in absolute value. No clear change means the observed change did not meet both screening criteria; the underlying crime rate may still have changed.' },
+    { id: 'zvalue', group: 'indicator', name: 'Adjusted z-value / Poisson z-value', pages: ['invest'],
+      def: 'Indicates how large the observed change is relative to the estimated level of random variation. The adjusted z-value estimates fluctuation from this data (overdispersion) and is the main method; the Poisson z-value assumes incidents occur independently and is shown for comparison.' },
+    { id: 'neighbors', group: 'indicator', name: 'Adjacent communities', pages: ['invest'],
+      def: 'Communities identified as adjacent using boundary coordinates and a 10-metre tolerance. Their combined relative change (geometric mean) gives context on whether similar changes extend beyond the selected community; individual neighbors can still differ.' },
+    { id: 'small', group: 'indicator', name: 'Small population — interpret with caution', pages: ['home', 'invest'],
+      def: 'Communities with fewer than 10,000 residents, marked with hollow dots and *. A few more or fewer incidents can shift their rates noticeably. They stay in the analysis.' },
+    { id: 'housing', group: 'indicator', name: 'Median home value / median rent', pages: ['home'],
+      def: 'ACS 2020–2024 five-year estimates from CMAP. Home value is the owner\'s own estimate; rent is on existing leases, not asking rents. Background only, not adjusted for inflation.' },
+    { id: 'counts_shop', group: 'indicator', name: 'Incident count', pages: ['shop'], method: false,
+      def: 'The number of reported incidents. Higher counts may reflect more businesses, greater foot traffic or longer operating hours. They do not establish the probability or financial impact of an incident at an individual business.' },
+    { id: 'counts', group: 'indicator', name: 'Incident count', pages: ['police'],
+      def: 'Number of recorded incidents. Counts are a reference for workload and risk, not a measure of policing demand or loss: incidents differ in urgency, time and resources needed.' },
+  ];
+  dash.draw('terms', (dl) => {
+    const key = dl.dataset.termsList;
+    const items = key === 'method-term' ? CX_METRICS.filter((m) => m.group === 'term')
+      : key === 'method-indicator' ? CX_METRICS.filter((m) => m.group === 'indicator' && m.method !== false)
+      : CX_METRICS.filter((m) => m.pages.includes(key));
+    const out = [];
+    for (const m of items) {
+      const dt = document.createElement('dt'); dt.textContent = m.name;
+      const dd = document.createElement('dd'); dd.textContent = m.def;
+      out.push(dt, dd);
+    }
+    dl.replaceChildren(...out);
+  });
+</script>
+<script>
+  dash.draw('dom-ex', (el) => {
+    const g = dash.data('ytd');
+    if (g.status !== 'ok') { el.textContent = '—'; return; }
+    const row = (t) => g.data.find((r) => r.type === t && String(r.year) === '2026');
+    const all = row('ALL'), b = row('BATTERY');
+    if (!all || !b) { el.textContent = '—'; return; }
+    const v = el.dataset.key === 'of_domestic' ? Number(b.domestic) / Number(all.domestic) : Number(b.domestic) / Number(b.n);
+    el.textContent = d3.format('.1%')(v);
+  });
+</script>
+<script>
+  dash.draw('city-rate', (el) => {
+    const g = dash.data('rolling');
+    if (g.status !== 'ok') { el.textContent = '—'; return; }
+    const ends = g.data.map((r) => Number(r.window_end));
+    const r = g.data.find((d) => String(d.GEOID) === '0' && Number(d.window_end) === Math.max(...ends));
+    el.textContent = r ? d3.format('.2f')(Number(r.violent_rate)) : '—';
+  });
+</script>
+
+</body>
+</html>
