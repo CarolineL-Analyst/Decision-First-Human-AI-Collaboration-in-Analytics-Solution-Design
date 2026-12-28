@@ -1036,8 +1036,12 @@
 <script>
   // Role tabs.
   const cxTabs = ['overview', 'home', 'invest', 'shop', 'police', 'method'];
+  // The headline sentence and the crime-type filter apply only to the Overview and Policing tabs;
+  // hide them elsewhere so the first sentence on a tab always matches that tab. The selected type is kept.
+  const cxFilterTabs = ['overview', 'police'];
   const cxShow = (id) => {
     for (const sec of document.querySelectorAll('[data-tab]')) sec.hidden = sec.dataset.tab !== id;
+    for (const e of document.querySelectorAll('#summary .cx-lede, #summary .cx-bar')) e.hidden = !cxFilterTabs.includes(id);
     for (const b of document.querySelectorAll('[data-tab-btn]')) b.setAttribute('aria-selected', String(b.dataset.tabBtn === id));
   };
   for (const b of document.querySelectorAll('[data-tab-btn]')) b.addEventListener('click', () => { cxShow(b.dataset.tabBtn); dash.setLink(b.dataset.tabBtn); });
