@@ -18,11 +18,33 @@
   };
   let params = readParams();
 
+  // Charts size themselves from their container's width. A chart drawn while its tab is hidden
+  // sees a width of 0, so each drawn element is watched and redrawn once its width changes
+  // (tab shown, window resized).
+  const drawnWidth = new WeakMap();
+  const elementDraw = new WeakMap();
+  const callDraw = (el, fn, id) => {
+    drawnWidth.set(el, el.clientWidth);
+    try { fn(el); } catch (err) { console.error('draw "' + id + '" failed', err); }
+  };
+  let pending = new Set(), frame = 0;
+  const watcher = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
+    for (const e of entries) {
+      const w = e.target.clientWidth;
+      if (w > 0 && w !== drawnWidth.get(e.target)) pending.add(e.target);
+    }
+    if (pending.size && !frame) frame = requestAnimationFrame(() => {
+      const els = pending; pending = new Set(); frame = 0;
+      for (const el of els) { const d = elementDraw.get(el); if (d) callDraw(el, d.fn, d.id); }
+    });
+  }) : null;
   const runDraw = (id) => {
     const fn = draws.get(id);
     if (!fn) return;
     for (const el of document.querySelectorAll('[data-draw="' + id + '"]')) {
-      try { fn(el); } catch (err) { console.error('draw "' + id + '" failed', err); }
+      if (watcher && !elementDraw.has(el)) watcher.observe(el);
+      elementDraw.set(el, { fn, id });
+      callDraw(el, fn, id);
     }
   };
   const redrawAll = () => { for (const id of draws.keys()) runDraw(id); };
